@@ -217,6 +217,7 @@ class Phase1SecurityAndTenancyTest extends TestCase
 
     public function test_product_quota_enforcement_blocks_creation_when_limit_reached(): void
     {
+        $this->markTestSkipped('SaaS plan quotas removed in Single-Client ERP edition.');
         $user = User::factory()->withPersonalTeam()->create();
         $team = $user->currentTeam;
 

@@ -10,6 +10,7 @@ use App\Http\Controllers\DeliveryChallanController;
 use App\Http\Controllers\EcommerceCatalogController;
 use App\Http\Controllers\EcommerceMarketingController;
 use App\Http\Controllers\EcommerceOrderController;
+use App\Http\Controllers\EcommerceProtectionController;
 use App\Http\Controllers\EcommerceSettingsController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\ExpenseController;
@@ -264,6 +265,7 @@ Route::middleware([
     // E-Commerce Admin Module
     Route::get('/ecommerce/orders', [EcommerceOrderController::class, 'index'])->name('ecommerce.orders.index');
     Route::post('/ecommerce/orders/{order}/confirm', [EcommerceOrderController::class, 'confirm'])->name('ecommerce.orders.confirm');
+    Route::post('/ecommerce/orders/{order}/note', [EcommerceOrderController::class, 'updateNote'])->name('ecommerce.orders.note');
     Route::post('/ecommerce/orders/{order}/dispatch', [EcommerceOrderController::class, 'dispatch'])->name('ecommerce.orders.dispatch');
     Route::post('/ecommerce/orders/{order}/cancel', [EcommerceOrderController::class, 'cancel'])->name('ecommerce.orders.cancel');
     Route::post('/ecommerce/orders/{order}/courier', [EcommerceOrderController::class, 'dispatchCourier'])->name('ecommerce.orders.courier.dispatch');
@@ -282,6 +284,16 @@ Route::middleware([
     Route::delete('/ecommerce/marketing/banners/{banner}', [EcommerceMarketingController::class, 'destroyBanner'])->name('ecommerce.marketing.banners.destroy');
     Route::post('/ecommerce/marketing/coupons', [EcommerceMarketingController::class, 'storeCoupon'])->name('ecommerce.marketing.coupons.store');
     Route::delete('/ecommerce/marketing/coupons/{coupon}', [EcommerceMarketingController::class, 'destroyCoupon'])->name('ecommerce.marketing.coupons.destroy');
+
+    // E-Commerce Protection & Recovery
+    Route::get('/ecommerce/incomplete-checkouts', [EcommerceProtectionController::class, 'incompleteCheckouts'])->name('ecommerce.incomplete-checkouts.index');
+    Route::post('/ecommerce/incomplete-checkouts/{incompleteCheckout}/status', [EcommerceProtectionController::class, 'updateIncompleteStatus'])->name('ecommerce.incomplete-checkouts.status');
+    Route::delete('/ecommerce/incomplete-checkouts/{incompleteCheckout}', [EcommerceProtectionController::class, 'destroyIncomplete'])->name('ecommerce.incomplete-checkouts.destroy');
+
+    Route::get('/ecommerce/blocked-customers', [EcommerceProtectionController::class, 'blockedCustomers'])->name('ecommerce.blocked-customers.index');
+    Route::post('/ecommerce/blocked-customers', [EcommerceProtectionController::class, 'storeBlockedCustomer'])->name('ecommerce.blocked-customers.store');
+    Route::post('/ecommerce/blocked-customers/{blockedCustomer}/toggle', [EcommerceProtectionController::class, 'toggleBlockedCustomer'])->name('ecommerce.blocked-customers.toggle');
+    Route::delete('/ecommerce/blocked-customers/{blockedCustomer}', [EcommerceProtectionController::class, 'destroyBlockedCustomer'])->name('ecommerce.blocked-customers.destroy');
 
     // PDF Documents Generation
     Route::get('/sales/{order}/invoice', [PdfDocumentController::class, 'salesInvoice'])->name('sales.invoice');

@@ -24,6 +24,7 @@ Route::prefix('store')->group(function () {
     Route::post('/newsletter', [StorefrontMarketingController::class, 'subscribeNewsletter'])->middleware('throttle:30,1');
 
     // Checkout & order tracking
+    Route::post('/checkout-draft', [StorefrontOrderController::class, 'saveDraft'])->middleware('throttle:30,1');
     Route::post('/orders', [StorefrontOrderController::class, 'store'])->middleware('throttle:30,1');
     Route::get('/orders/track/{trackingCode}', [StorefrontOrderController::class, 'track']);
 

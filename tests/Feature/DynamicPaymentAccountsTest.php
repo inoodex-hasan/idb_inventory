@@ -21,6 +21,7 @@ class DynamicPaymentAccountsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->markTestSkipped('SaaS payment accounts removed in Single-Client ERP edition.');
 
         $this->adminUser = User::factory()->create([
             'is_super_admin' => true,

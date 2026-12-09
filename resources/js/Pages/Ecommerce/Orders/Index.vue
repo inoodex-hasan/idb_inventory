@@ -90,7 +90,17 @@ const trackCourier = async (order) => {
                             </td>
                             <td class="px-4 py-3">
                                 <div class="font-semibold text-slate-800">{{ order.customer?.name || 'Guest' }}</div>
-                                <div class="text-xs text-slate-400">{{ order.customer?.phone }}</div>
+                                <div class="text-xs text-slate-400 flex items-center gap-1.5">
+                                    <span>{{ order.customer?.phone }}</span>
+                                    <span
+                                        v-if="order.customer_ratio"
+                                        class="px-1.5 py-0.5 rounded text-[10px] font-bold"
+                                        :class="order.customer_ratio.rate >= 80 ? 'bg-emerald-100 text-emerald-700' : (order.customer_ratio.rate >= 50 ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700')"
+                                        :title="`Delivered: ${order.customer_ratio.delivered} / Total: ${order.customer_ratio.total}`"
+                                    >
+                                        {{ order.customer_ratio.rate }}% ({{ order.customer_ratio.delivered }}/{{ order.customer_ratio.total }})
+                                    </span>
+                                </div>
                             </td>
                             <td class="px-4 py-3 uppercase text-xs font-semibold text-slate-600">{{ order.payment_gateway || 'COD' }}</td>
                             <td class="px-4 py-3 font-bold"><CurrencyDisplay :amount="order.total_amount" /></td>
@@ -113,7 +123,10 @@ const trackCourier = async (order) => {
                                     <button @click="sendToCourier(order.id)" class="px-2 py-1 rounded-lg bg-slate-800 text-white text-[11px] font-bold hover:bg-slate-900">Send</button>
                                 </div>
                             </td>
-                            <td class="px-4 py-3 text-right space-x-2">
+                            <td class="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                                <a v-if="order.customer?.phone" :href="`tel:${order.customer.phone}`" class="inline-block px-2 py-1 rounded-lg border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50" title="Call">Call</a>
+                                <a v-if="order.customer?.phone" :href="`https://wa.me/${order.customer.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Order ' + order.order_number)}`" target="_blank" class="inline-block px-2 py-1 rounded-lg border border-emerald-200 text-emerald-700 text-xs font-bold hover:bg-emerald-50" title="WhatsApp">WA</a>
+                                <button @click="() => { const n = prompt('Order Note:', order.notes || ''); if (n !== null) router.post(route('ecommerce.orders.note', order.id), { notes: n }, { preserveScroll: true }); }" class="px-2 py-1 rounded-lg border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50">Note</button>
                                 <button v-if="order.status === 'draft'" @click="confirmOrder(order.id)" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold">Confirm</button>
                                 <button v-if="order.status === 'confirmed'" @click="dispatchOrder(order.id)" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">Dispatch</button>
                                 <button v-if="['draft', 'confirmed'].includes(order.status)" @click="cancelOrder(order.id)" class="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 text-xs font-bold">Cancel</button>

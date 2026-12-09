@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\BlockedCustomer;
 use App\Models\Customer;
+use App\Models\IncompleteCheckout;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SalesOrder;
@@ -36,6 +38,43 @@ class StorefrontOrderController extends Controller
         return (int) (Warehouse::withoutGlobalScopes()->where('team_id', $teamId)->value('id') ?? 1);
     }
 
+    public function saveDraft(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'session_key' => 'nullable|string|max:100',
+            'customer_name' => 'nullable|string|max:255',
+            'customer_phone' => 'required|string|max:30',
+            'customer_email' => 'nullable|email|max:255',
+            'shipping_address' => 'nullable|array',
+            'items' => 'nullable|array',
+            'cart_total' => 'nullable|numeric|min:0',
+        ]);
+
+        $teamId = $this->teamId();
+
+        $draft = IncompleteCheckout::withoutGlobalScopes()->updateOrCreate(
+            [
+                'team_id' => $teamId,
+                'customer_phone' => $validated['customer_phone'],
+                'status' => 'pending',
+            ],
+            [
+                'session_key' => $validated['session_key'] ?? null,
+                'customer_name' => $validated['customer_name'] ?? null,
+                'customer_email' => $validated['customer_email'] ?? null,
+                'shipping_address' => $validated['shipping_address'] ?? null,
+                'items' => $validated['items'] ?? null,
+                'cart_total' => $validated['cart_total'] ?? 0,
+                'ip_address' => $request->ip(),
+            ]
+        );
+
+        return response()->json([
+            'status' => 'saved',
+            'draft_id' => $draft->id,
+        ]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -56,6 +95,38 @@ class StorefrontOrderController extends Controller
 
         $teamId = $this->teamId();
         $warehouseId = $this->warehouseId($teamId);
+
+        // 1. Blocked Customers check (phone or IP)
+        $isBlocked = BlockedCustomer::withoutGlobalScopes()
+            ->where('team_id', $teamId)
+            ->where('is_active', true)
+            ->where(function ($q) use ($validated, $request) {
+                $q->where('phone', $validated['customer_phone']);
+                if ($request->ip()) {
+                    $q->orWhere('ip_address', $request->ip());
+                }
+            })
+            ->exists();
+
+        if ($isBlocked) {
+            abort(422, 'Your order cannot be placed at this time. Please contact support.');
+        }
+
+        // 2. Checkout Guard: duplicate COD/order rate-limit per phone
+        $guardEnabled = SiteSetting::where('key', 'checkout_guard_enabled')->value('value') ?? '1';
+        if ($guardEnabled === '1') {
+            $dupMinutes = max(1, (int) (SiteSetting::where('key', 'checkout_guard_duplicate_minutes')->value('value') ?? 10));
+            $recentDuplicate = SalesOrder::withoutGlobalScopes()
+                ->where('team_id', $teamId)
+                ->where('channel', 'ecommerce')
+                ->where('created_at', '>=', now()->subMinutes($dupMinutes))
+                ->whereHas('customer', fn ($q) => $q->where('phone', $validated['customer_phone']))
+                ->exists();
+
+            if ($recentDuplicate) {
+                abort(422, "A recent order was already placed with this phone number. Please wait {$dupMinutes} minutes before placing another order.");
+            }
+        }
 
         $order = DB::transaction(function () use ($validated, $teamId, $warehouseId) {
             $customer = Customer::withoutGlobalScopes()->firstOrCreate(
@@ -226,7 +297,7 @@ class StorefrontOrderController extends Controller
         return $response->json('GatewayPageURL');
     }
 
-    private function validateSslcommerzTransaction(string $valId, float $expectedAmount): bool
+    private function validateSslcommerzTransaction(string $valId, float $expectedAmount, string $expectedTranId): bool
     {
         $storeId = config('sslcommerz.store_id');
         $storePass = config('sslcommerz.store_password');
@@ -247,8 +318,11 @@ class StorefrontOrderController extends Controller
 
         $status = $response->json('status');
         $amount = (float) $response->json('amount');
+        $tranId = (string) $response->json('tran_id', '');
 
-        return in_array($status, ['VALID', 'VALIDATED'], true) && $amount >= $expectedAmount;
+        return in_array($status, ['VALID', 'VALIDATED'], true)
+            && $amount >= $expectedAmount
+            && ($tranId === '' || $tranId === $expectedTranId);
     }
 
     public function sslcommerzSuccess(Request $request): RedirectResponse
@@ -261,7 +335,7 @@ class StorefrontOrderController extends Controller
                 ->where('order_tracking_code', $tranId)
                 ->first();
 
-            if ($order && $order->payment_status !== 'paid' && $this->validateSslcommerzTransaction($valId, (float) $order->total_amount)) {
+            if ($order && $order->payment_status !== 'paid' && $this->validateSslcommerzTransaction($valId, (float) $order->total_amount, (string) $order->order_tracking_code)) {
                 $order->update([
                     'payment_status' => 'paid',
                     'paid_amount' => $order->total_amount,
@@ -302,7 +376,7 @@ class StorefrontOrderController extends Controller
                 ->where('order_tracking_code', $tranId)
                 ->first();
 
-            if ($order && $order->payment_status !== 'paid' && $this->validateSslcommerzTransaction($valId, (float) $order->total_amount)) {
+            if ($order && $order->payment_status !== 'paid' && $this->validateSslcommerzTransaction($valId, (float) $order->total_amount, (string) $order->order_tracking_code)) {
                 $order->update([
                     'payment_status' => 'paid',
                     'paid_amount' => $order->total_amount,

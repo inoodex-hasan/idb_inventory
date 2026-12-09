@@ -39,6 +39,33 @@ class EcommerceOrderController extends Controller
 
         $orders = $query->paginate(20)->withQueryString();
 
+        $customerIds = $orders->getCollection()->pluck('customer_id')->filter()->unique()->values();
+        $ratioMap = [];
+        if ($customerIds->isNotEmpty()) {
+            $stats = SalesOrder::where('team_id', $teamId)
+                ->whereIn('customer_id', $customerIds)
+                ->selectRaw("customer_id, COUNT(*) as total, SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as delivered, SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled")
+                ->groupBy('customer_id')
+                ->get()
+                ->keyBy('customer_id');
+
+            foreach ($stats as $cid => $row) {
+                $total = (int) $row->total;
+                $delivered = (int) $row->delivered;
+                $ratioMap[$cid] = [
+                    'total' => $total,
+                    'delivered' => $delivered,
+                    'cancelled' => (int) $row->cancelled,
+                    'rate' => $total > 0 ? (int) round(($delivered / $total) * 100) : 100,
+                ];
+            }
+        }
+
+        $orders->getCollection()->transform(function (SalesOrder $order) use ($ratioMap) {
+            $order->setAttribute('customer_ratio', $ratioMap[$order->customer_id] ?? ['total' => 1, 'delivered' => 0, 'cancelled' => 0, 'rate' => 100]);
+            return $order;
+        });
+
         $statusCounts = SalesOrder::where('team_id', $teamId)
             ->where('channel', 'ecommerce')
             ->selectRaw('status, COUNT(*) as total')
@@ -62,6 +89,21 @@ class EcommerceOrderController extends Controller
                 'search' => $search,
             ],
         ]);
+    }
+
+    public function updateNote(Request $request, SalesOrder $order)
+    {
+        $user = Auth::user();
+        abort_unless($user->ownsTeam($user->currentTeam) || $user->hasRole(['owner', 'admin']) || $user->can('manage-orders'), 403);
+        abort_if($order->team_id !== $user->current_team_id, 403);
+
+        $validated = $request->validate([
+            'notes' => 'nullable|string|max:1000',
+        ]);
+
+        $order->update(['notes' => $validated['notes'] ?? null]);
+
+        return back()->with('success', "Order {$order->order_number} note updated.");
     }
 
     public function confirm(SalesOrder $order, SalesOrderService $service)
