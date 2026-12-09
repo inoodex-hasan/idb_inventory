@@ -7,6 +7,10 @@ use App\Http\Controllers\ChartOfAccountController;
 use App\Http\Controllers\CustomerDueController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeliveryChallanController;
+use App\Http\Controllers\EcommerceCatalogController;
+use App\Http\Controllers\EcommerceMarketingController;
+use App\Http\Controllers\EcommerceOrderController;
+use App\Http\Controllers\EcommerceSettingsController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\FinancialAccountController;
@@ -256,6 +260,28 @@ Route::middleware([
     Route::post('/settings/team/roles', [TeamMemberController::class, 'storeRole'])->name('settings.team.roles.store');
     Route::put('/settings/team/roles/{role}', [TeamMemberController::class, 'updateCustomRole'])->name('settings.team.roles.update');
     Route::delete('/settings/team/roles/{role}', [TeamMemberController::class, 'destroyRole'])->name('settings.team.roles.destroy');
+
+    // E-Commerce Admin Module
+    Route::get('/ecommerce/orders', [EcommerceOrderController::class, 'index'])->name('ecommerce.orders.index');
+    Route::post('/ecommerce/orders/{order}/confirm', [EcommerceOrderController::class, 'confirm'])->name('ecommerce.orders.confirm');
+    Route::post('/ecommerce/orders/{order}/dispatch', [EcommerceOrderController::class, 'dispatch'])->name('ecommerce.orders.dispatch');
+    Route::post('/ecommerce/orders/{order}/cancel', [EcommerceOrderController::class, 'cancel'])->name('ecommerce.orders.cancel');
+    Route::post('/ecommerce/orders/{order}/courier', [EcommerceOrderController::class, 'dispatchCourier'])->name('ecommerce.orders.courier.dispatch');
+    Route::get('/ecommerce/orders/{order}/courier/track', [EcommerceOrderController::class, 'trackCourier'])->name('ecommerce.orders.courier.track');
+
+    Route::get('/ecommerce/catalog', [EcommerceCatalogController::class, 'index'])->name('ecommerce.catalog.index');
+    Route::post('/ecommerce/catalog/{product}/toggle-publish', [EcommerceCatalogController::class, 'togglePublish'])->name('ecommerce.catalog.toggle-publish');
+    Route::post('/ecommerce/catalog/{product}/toggle-featured', [EcommerceCatalogController::class, 'toggleFeatured'])->name('ecommerce.catalog.toggle-featured');
+    Route::post('/ecommerce/catalog/{product}/details', [EcommerceCatalogController::class, 'updateDetails'])->name('ecommerce.catalog.update-details');
+
+    Route::get('/ecommerce/settings', [EcommerceSettingsController::class, 'index'])->name('ecommerce.settings.index');
+    Route::post('/ecommerce/settings', [EcommerceSettingsController::class, 'update'])->name('ecommerce.settings.update');
+
+    Route::get('/ecommerce/marketing', [EcommerceMarketingController::class, 'index'])->name('ecommerce.marketing.index');
+    Route::post('/ecommerce/marketing/banners', [EcommerceMarketingController::class, 'storeBanner'])->name('ecommerce.marketing.banners.store');
+    Route::delete('/ecommerce/marketing/banners/{banner}', [EcommerceMarketingController::class, 'destroyBanner'])->name('ecommerce.marketing.banners.destroy');
+    Route::post('/ecommerce/marketing/coupons', [EcommerceMarketingController::class, 'storeCoupon'])->name('ecommerce.marketing.coupons.store');
+    Route::delete('/ecommerce/marketing/coupons/{coupon}', [EcommerceMarketingController::class, 'destroyCoupon'])->name('ecommerce.marketing.coupons.destroy');
 
     // PDF Documents Generation
     Route::get('/sales/{order}/invoice', [PdfDocumentController::class, 'salesInvoice'])->name('sales.invoice');

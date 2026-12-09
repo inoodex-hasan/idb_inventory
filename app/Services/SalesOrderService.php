@@ -139,6 +139,7 @@ class SalesOrderService
                 'warehouse_id' => $data['warehouse_id'],
                 'order_number' => $orderNumber,
                 'status' => $initialStatus,
+                'channel' => $data['channel'] ?? 'manual',
                 'payment_status' => $paymentStatus,
                 'order_date' => $data['order_date'] ?? now()->toDateString(),
                 'subtotal' => $subtotal,

@@ -57,7 +57,7 @@ class ChartOfAccountController extends Controller
         $team = $user->currentTeam;
         $teamId = $user->current_team_id;
 
-        if (!$user->isSuperAdmin() && !$user->ownsTeam($team) && !$user->hasTeamRole($team, 'admin')) {
+        if (!$user->ownsTeam($team) && !$user->hasTeamRole($team, 'admin')) {
             abort(403, 'Only organization owners or administrators can manage the Chart of Accounts.');
         }
 
@@ -98,7 +98,7 @@ class ChartOfAccountController extends Controller
         $teamId = $user->current_team_id;
         abort_if($account->team_id !== $teamId, 403);
 
-        if (!$user->isSuperAdmin() && !$user->ownsTeam($team) && !$user->hasTeamRole($team, 'admin')) {
+        if (!$user->ownsTeam($team) && !$user->hasTeamRole($team, 'admin')) {
             abort(403, 'Only organization owners or administrators can manage the Chart of Accounts.');
         }
 
@@ -121,7 +121,7 @@ class ChartOfAccountController extends Controller
         $teamId = $user->current_team_id;
         abort_if($account->team_id !== $teamId, 403);
 
-        if (!$user->isSuperAdmin() && !$user->ownsTeam($team) && !$user->hasTeamRole($team, 'admin')) {
+        if (!$user->ownsTeam($team) && !$user->hasTeamRole($team, 'admin')) {
             abort(403, 'Only organization owners or administrators can manage the Chart of Accounts.');
         }
 
@@ -145,7 +145,7 @@ class ChartOfAccountController extends Controller
         $team = $user->currentTeam;
         $teamId = $user->current_team_id;
 
-        if (!$user->isSuperAdmin() && !$user->ownsTeam($team) && !$user->hasTeamRole($team, 'admin')) {
+        if (!$user->ownsTeam($team) && !$user->hasTeamRole($team, 'admin')) {
             abort(403, 'Only organization owners or administrators can initialize the Chart of Accounts.');
         }
 

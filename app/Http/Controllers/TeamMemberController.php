@@ -39,7 +39,7 @@ class TeamMemberController extends Controller
         }
 
         // Authorize viewing the team
-        if (!$user->isSuperAdmin() && !$user->belongsToTeam($activeTeam)) {
+        if (!$user->belongsToTeam($activeTeam)) {
             abort(403, 'Unauthorized access to this workspace.');
         }
 
@@ -94,7 +94,7 @@ class TeamMemberController extends Controller
             ]);
         }
 
-        $canManage = $user->isSuperAdmin() || $user->ownsTeam($activeTeam);
+        $canManage = $user->ownsTeam($activeTeam);
 
         // Defined system roles & permission descriptions
         $availableRoles = [
@@ -237,7 +237,7 @@ class TeamMemberController extends Controller
         $currentUser = $request->user();
         $team = $currentUser->currentTeam ?? Team::firstOrFail();
 
-        if (!$currentUser->isSuperAdmin() && !$currentUser->ownsTeam($team)) {
+        if (!$currentUser->ownsTeam($team)) {
             abort(403, 'Only the organization owner or super admin can update roles.');
         }
 
@@ -273,7 +273,7 @@ class TeamMemberController extends Controller
         $currentUser = $request->user();
         $team = $currentUser->currentTeam ?? Team::firstOrFail();
 
-        $canRemove = $currentUser->isSuperAdmin() || $currentUser->ownsTeam($team) || $currentUser->id === $user->id;
+        $canRemove = $currentUser->ownsTeam($team) || $currentUser->id === $user->id;
 
         if (!$canRemove) {
             abort(403, 'Unauthorized to remove this member.');

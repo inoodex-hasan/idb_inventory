@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Scopes\TenantScope;
 use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\Str;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -20,13 +23,21 @@ class Product extends Model
         'category_id',
         'brand_id',
         'name',
+        'slug',
         'sku',
         'barcode',
         'image',
+        'gallery_images',
         'description',
+        'short_description',
+        'specifications',
+        'features',
+        'is_published',
+        'featured',
         'unit',
         'cost_price',
         'unit_price',
+        'offer_percent',
         'selling_price',
         'sale_price',
         'reorder_level',
@@ -40,12 +51,18 @@ class Product extends Model
     protected $casts = [
         'cost_price' => 'decimal:2',
         'unit_price' => 'decimal:2',
+        'offer_percent' => 'decimal:2',
+        'gallery_images' => 'array',
+        'specifications' => 'array',
+        'features' => 'array',
         'reorder_level' => 'integer',
         'reorder_quantity' => 'integer',
         'warranty_days' => 'integer',
         'has_variants' => 'boolean',
         'is_serialized' => 'boolean',
         'is_active' => 'boolean',
+        'is_published' => 'boolean',
+        'featured' => 'boolean',
     ];
 
     protected $appends = [
@@ -53,6 +70,53 @@ class Product extends Model
         'sale_price',
         'image_url',
     ];
+
+    protected static function boot()
+    {
+        parent::boot();
+
+        static::creating(function ($product) {
+            if (empty($product->slug)) {
+                $product->slug = static::generateUniqueSlug((string) $product->name, $product->team_id);
+            }
+        });
+    }
+
+    /**
+     * Build a URL-safe slug that is unique within the owning team.
+     * Soft-deleted rows are included in the check because the
+     * (team_id, slug) unique index includes them too.
+     */
+    public static function generateUniqueSlug(string $name, $teamId): string
+    {
+        $base = Str::slug($name);
+        if ($base === '') {
+            $base = 'product';
+        }
+
+        $slug = $base;
+        $suffix = 2;
+
+        $exists = function (string $candidate) use ($teamId) {
+            $query = static::withoutGlobalScope(TenantScope::class)
+                ->withoutGlobalScope(SoftDeletingScope::class)
+                ->where('slug', $candidate);
+
+            if ($teamId !== null) {
+                $query->where('team_id', $teamId);
+            } else {
+                $query->whereNull('team_id');
+            }
+
+            return $query->exists();
+        };
+
+        while ($exists($slug)) {
+            $slug = $base . '-' . $suffix++;
+        }
+
+        return $slug;
+    }
 
     public function getImageUrlAttribute(): ?string
     {

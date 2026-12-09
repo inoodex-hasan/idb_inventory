@@ -19,6 +19,7 @@ const props = defineProps({
 });
 
 const form = useForm({
+    variant_images: {},
     name: '',
     sku: props.initialSku || '',
     barcode: '',
@@ -1137,12 +1138,18 @@ required
                                             </div>
                                         </td>
                                         <td class="py-2 px-3">
-                                            <input 
-                                                type="text" 
-                                                v-model="v.barcode" 
-                                                placeholder="Barcode"
-                                                class="w-full px-2 py-1 text-xs font-mono rounded-lg border border-slate-200 focus:border-violet-500 focus:ring-1 focus:ring-violet-500"
-                                            />
+                                            <div class="flex items-center gap-1.5">
+                                                <input 
+                                                    type="text" 
+                                                    v-model="v.barcode" 
+                                                    placeholder="Barcode"
+                                                    class="w-full px-2 py-1 text-xs font-mono rounded-lg border border-slate-200 focus:border-violet-500 focus:ring-1 focus:ring-violet-500"
+                                                />
+                                                <label class="shrink-0 cursor-pointer px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[10px] font-semibold text-slate-600" title="Variant Image (WebP)">
+                                                    <span>{{ form.variant_images[vIdx] ? '✓ Img' : '+ Img' }}</span>
+                                                    <input type="file" accept="image/*" class="hidden" @change="e => { if (e.target.files[0]) form.variant_images[vIdx] = e.target.files[0]; }" />
+                                                </label>
+                                            </div>
                                         </td>
                                         <td class="py-2 px-3">
                                             <input 

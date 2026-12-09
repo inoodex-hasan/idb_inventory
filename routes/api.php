@@ -1,8 +1,44 @@
 <?php
 
+use App\Http\Controllers\Api\StorefrontAuthController;
+use App\Http\Controllers\Api\StorefrontController;
+use App\Http\Controllers\Api\StorefrontMarketingController;
+use App\Http\Controllers\Api\StorefrontOrderController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
+
+Route::prefix('store')->group(function () {
+    // Public catalog
+    Route::get('/products', [StorefrontController::class, 'products']);
+    Route::get('/products/{slug}', [StorefrontController::class, 'productShow']);
+    Route::get('/categories', [StorefrontController::class, 'categories']);
+    Route::get('/brands', [StorefrontController::class, 'brands']);
+
+    // Marketing
+    Route::get('/banners', [StorefrontMarketingController::class, 'banners']);
+    Route::post('/coupons/validate', [StorefrontMarketingController::class, 'validateCoupon'])->middleware('throttle:30,1');
+    Route::post('/newsletter', [StorefrontMarketingController::class, 'subscribeNewsletter'])->middleware('throttle:30,1');
+
+    // Checkout & order tracking
+    Route::post('/orders', [StorefrontOrderController::class, 'store'])->middleware('throttle:30,1');
+    Route::get('/orders/track/{trackingCode}', [StorefrontOrderController::class, 'track']);
+
+    // SSLCommerz callbacks
+    Route::post('/sslcommerz/success', [StorefrontOrderController::class, 'sslcommerzSuccess']);
+    Route::post('/sslcommerz/fail', [StorefrontOrderController::class, 'sslcommerzFail']);
+    Route::post('/sslcommerz/cancel', [StorefrontOrderController::class, 'sslcommerzCancel']);
+    Route::post('/sslcommerz/ipn', [StorefrontOrderController::class, 'sslcommerzIpn']);
+
+    // Customer authentication & account
+    Route::post('/auth/register', [StorefrontAuthController::class, 'register'])->middleware('throttle:10,1');
+    Route::post('/auth/login', [StorefrontAuthController::class, 'login'])->middleware('throttle:10,1');
+
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::post('/auth/logout', [StorefrontAuthController::class, 'logout']);
+        Route::get('/account/orders', [StorefrontAuthController::class, 'orders']);
+    });
+});

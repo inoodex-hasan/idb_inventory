@@ -1,0 +1,181 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Brand;
+use App\Models\Product;
+use App\Models\ProductCategory;
+use App\Models\SiteSetting;
+use App\Models\StockLevel;
+use App\Models\Team;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class StorefrontController extends Controller
+{
+    private function teamId(): int
+    {
+        return (int) (Team::first()?->id ?? 1);
+    }
+
+    private function warehouseId(): ?int
+    {
+        $val = SiteSetting::where('key', 'ecommerce_warehouse_id')->value('value');
+
+        return $val ? (int) $val : null;
+    }
+
+    private function stockForProduct(int $productId, ?int $warehouseId): int
+    {
+        $query = StockLevel::where('product_id', $productId);
+        if ($warehouseId) {
+            $query->where('warehouse_id', $warehouseId);
+        }
+
+        return (int) $query->sum('quantity');
+    }
+
+    public function products(Request $request): JsonResponse
+    {
+        $teamId = $this->teamId();
+        $warehouseId = $this->warehouseId();
+
+        $query = Product::withoutGlobalScopes()
+            ->where('team_id', $teamId)
+            ->where('is_active', true)
+            ->where('is_published', true)
+            ->whereNull('deleted_at')
+            ->with(['category:id,name', 'brand:id,name,logo']);
+
+        if ($request->filled('category')) {
+            $cat = $request->string('category')->toString();
+            $query->whereHas('category', fn ($q) => $q->where('slug', $cat)->orWhere('id', $cat));
+        }
+
+        if ($request->filled('brand')) {
+            $brand = $request->string('brand')->toString();
+            $query->whereHas('brand', fn ($q) => $q->where('slug', $brand)->orWhere('id', $brand));
+        }
+
+        if ($request->boolean('featured')) {
+            $query->where('featured', true);
+        }
+
+        if ($request->filled('search')) {
+            $s = $request->string('search')->toString();
+            $query->where(function ($q) use ($s) {
+                $q->where('name', 'like', "%{$s}%")
+                    ->orWhere('sku', 'like', "%{$s}%")
+                    ->orWhere('short_description', 'like', "%{$s}%");
+            });
+        }
+
+        if ($request->filled('min_price')) {
+            $query->where('unit_price', '>=', (float) $request->input('min_price'));
+        }
+
+        if ($request->filled('max_price')) {
+            $query->where('unit_price', '<=', (float) $request->input('max_price'));
+        }
+
+        match ($request->input('sort', 'newest')) {
+            'price_asc' => $query->orderBy('unit_price', 'asc'),
+            'price_desc' => $query->orderBy('unit_price', 'desc'),
+            default => $query->orderByDesc('id'),
+        };
+
+        $paginated = $query->paginate((int) $request->input('per_page', 12));
+
+        $productIds = $paginated->getCollection()->pluck('id');
+        $stockQuery = StockLevel::whereIn('product_id', $productIds);
+        if ($warehouseId) {
+            $stockQuery->where('warehouse_id', $warehouseId);
+        }
+        $stockMap = $stockQuery->groupBy('product_id')
+            ->selectRaw('product_id, SUM(quantity) as qty')
+            ->pluck('qty', 'product_id');
+
+        $paginated->getCollection()->transform(function (Product $product) use ($stockMap) {
+            return [
+                'id' => $product->id,
+                'name' => $product->name,
+                'slug' => $product->slug,
+                'sku' => $product->sku,
+                'short_description' => $product->short_description,
+                'unit_price' => (float) $product->unit_price,
+                'offer_percent' => (float) ($product->offer_percent ?? 0),
+                'featured' => (bool) $product->featured,
+                'image_url' => $product->image_url,
+                'gallery_images' => $product->gallery_images ?? [],
+                'category' => $product->category,
+                'brand' => $product->brand,
+                'stock' => (int) ($stockMap[$product->id] ?? 0),
+            ];
+        });
+
+        return response()->json($paginated);
+    }
+
+    public function productShow(string $slug): JsonResponse
+    {
+        $teamId = $this->teamId();
+        $warehouseId = $this->warehouseId();
+
+        $product = Product::withoutGlobalScopes()
+            ->where('team_id', $teamId)
+            ->where('slug', $slug)
+            ->where('is_active', true)
+            ->where('is_published', true)
+            ->whereNull('deleted_at')
+            ->with(['category:id,name', 'brand:id,name,logo', 'variants'])
+            ->firstOrFail();
+
+        return response()->json([
+            'id' => $product->id,
+            'name' => $product->name,
+            'slug' => $product->slug,
+            'sku' => $product->sku,
+            'short_description' => $product->short_description,
+            'description' => $product->description,
+            'unit_price' => (float) $product->unit_price,
+            'offer_percent' => (float) ($product->offer_percent ?? 0),
+            'warranty_days' => (int) ($product->warranty_days ?? 0),
+            'featured' => (bool) $product->featured,
+            'image_url' => $product->image_url,
+            'gallery_images' => $product->gallery_images ?? [],
+            'specifications' => $product->specifications ?? [],
+            'features' => $product->features ?? [],
+            'category' => $product->category,
+            'brand' => $product->brand,
+            'variants' => $product->variants,
+            'stock' => $this->stockForProduct($product->id, $warehouseId),
+        ]);
+    }
+
+    public function categories(): JsonResponse
+    {
+        $teamId = $this->teamId();
+
+        $categories = ProductCategory::withoutGlobalScopes()
+            ->where('team_id', $teamId)
+            ->withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_published', true)])
+            ->orderBy('name')
+            ->get(['id', 'name', 'parent_id']);
+
+        return response()->json(['data' => $categories]);
+    }
+
+    public function brands(): JsonResponse
+    {
+        $teamId = $this->teamId();
+
+        $brands = Brand::withoutGlobalScopes()
+            ->where('team_id', $teamId)
+            ->withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_published', true)])
+            ->orderBy('name')
+            ->get(['id', 'name', 'logo']);
+
+        return response()->json(['data' => $brands]);
+    }
+}

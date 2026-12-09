@@ -327,14 +327,11 @@
                     <td style="text-align: center; color: #64748b;">{{ $idx + 1 }}</td>
                     <td>
                         <strong style="color: #0f172a; font-size: 11px;">{{ $pName }}</strong>
-                        @if($sku)
-                            <div style="font-size: 9.5px; color: #64748b; font-family: monospace; margin-top: 1px;">SKU: {{ $sku }}</div>
+                        @if(isset($item->serials) && count($item->serials) > 0)
+                            <div style="font-size: 9.5px; color: #475569; font-family: monospace; margin-top: 1px;">S/N: {{ collect($item->serials)->pluck('serial_number')->join(', ') }}</div>
                         @endif
                         @if(!empty($item->warranty_days) && $item->warranty_days > 0)
                             <div style="font-size: 9px; color: #0284c7; font-weight: 600; margin-top: 1px;">Warranty: {{ $item->warranty_days }} Days</div>
-                        @endif
-                        @if(isset($item->serials) && count($item->serials) > 0)
-                            <div style="font-size: 9px; color: #475569; font-family: monospace; margin-top: 1px;">S/N: {{ collect($item->serials)->pluck('serial_number')->join(', ') }}</div>
                         @endif
                     </td>
                     <td style="text-align: center; font-weight: 600; color: #0f172a;">{{ number_format($qty) }}</td>

@@ -1,0 +1,130 @@
+<script setup>
+import { ref } from 'vue';
+import { Head, router } from '@inertiajs/vue3';
+import AppLayout from '@/Layouts/AppLayout.vue';
+import StatusBadge from '@/Components/StatusBadge.vue';
+import CurrencyDisplay from '@/Components/CurrencyDisplay.vue';
+
+const props = defineProps({
+    orders: Object,
+    counts: Object,
+    filters: Object,
+});
+
+const search = ref(props.filters?.search || '');
+const activeStatus = ref(props.filters?.status || '');
+
+const applyFilters = (status = activeStatus.value) => {
+    activeStatus.value = status;
+    router.get(route('ecommerce.orders.index'), {
+        status: status || undefined,
+        search: search.value || undefined,
+    }, { preserveState: true, replace: true });
+};
+
+const confirmOrder = (id) => router.post(route('ecommerce.orders.confirm', id), {}, { preserveScroll: true });
+const dispatchOrder = (id) => router.post(route('ecommerce.orders.dispatch', id), {}, { preserveScroll: true });
+const cancelOrder = (id) => {
+    if (confirm('Cancel this online order and release reserved stock?')) {
+        router.post(route('ecommerce.orders.cancel', id), {}, { preserveScroll: true });
+    }
+};
+
+const selectedCourier = ref({});
+const sendToCourier = (id) => {
+    const provider = selectedCourier.value[id] || 'steadfast';
+    router.post(route('ecommerce.orders.courier.dispatch', id), { provider }, { preserveScroll: true });
+};
+const trackCourier = async (order) => {
+    const res = await fetch(route('ecommerce.orders.courier.track', order.id));
+    if (res.ok) {
+        router.reload({ only: ['orders'], preserveScroll: true });
+    }
+};
+</script>
+
+<template>
+    <AppLayout>
+        <Head title="Online Orders" />
+        <template #header>
+            <h1 class="text-xl font-extrabold text-slate-900 tracking-tight">Online Orders</h1>
+        </template>
+
+        <div class="space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap gap-2">
+                    <button
+                        v-for="(label, key) in { '': 'All', draft: 'Pending', confirmed: 'Confirmed', dispatched: 'Dispatched', completed: 'Completed', cancelled: 'Cancelled' }"
+                        :key="key"
+                        @click="applyFilters(key)"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold transition"
+                        :class="activeStatus === key ? 'bg-indigo-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'"
+                    >
+                        {{ label }} ({{ counts?.[key || 'all'] ?? 0 }})
+                    </button>
+                </div>
+                <form @submit.prevent="applyFilters(activeStatus)" class="flex gap-2">
+                    <input v-model="search" type="text" placeholder="Search order # / tracking / customer..." class="rounded-xl border-slate-300 text-xs sm:text-sm" />
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Search</button>
+                </form>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-x-auto">
+                <table class="w-full text-left text-xs sm:text-sm">
+                    <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                        <tr>
+                            <th class="px-4 py-3">Order #</th>
+                            <th class="px-4 py-3">Customer</th>
+                            <th class="px-4 py-3">Payment</th>
+                            <th class="px-4 py-3">Total</th>
+                            <th class="px-4 py-3">Status</th>
+                            <th class="px-4 py-3">Courier</th>
+                            <th class="px-4 py-3 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <tr v-for="order in orders.data" :key="order.id" class="hover:bg-slate-50/50">
+                            <td class="px-4 py-3 font-bold text-slate-900">
+                                {{ order.order_number }}
+                                <div v-if="order.order_tracking_code" class="text-[11px] font-mono text-slate-400">{{ order.order_tracking_code }}</div>
+                            </td>
+                            <td class="px-4 py-3">
+                                <div class="font-semibold text-slate-800">{{ order.customer?.name || 'Guest' }}</div>
+                                <div class="text-xs text-slate-400">{{ order.customer?.phone }}</div>
+                            </td>
+                            <td class="px-4 py-3 uppercase text-xs font-semibold text-slate-600">{{ order.payment_gateway || 'COD' }}</td>
+                            <td class="px-4 py-3 font-bold"><CurrencyDisplay :amount="order.total_amount" /></td>
+                            <td class="px-4 py-3"><StatusBadge :status="order.status" /></td>
+                            <td class="px-4 py-3">
+                                <div v-if="order.courier_provider" class="space-y-0.5">
+                                    <div class="text-xs font-bold uppercase text-slate-700">{{ order.courier_provider }}</div>
+                                    <div class="text-[11px] font-mono text-slate-500">{{ order.courier_tracking_code }}</div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-[11px] font-semibold text-indigo-600">{{ order.courier_status || 'pending' }}</span>
+                                        <button @click="trackCourier(order)" class="text-[11px] font-bold text-slate-500 hover:text-indigo-600 underline">Refresh</button>
+                                    </div>
+                                </div>
+                                <div v-else class="flex items-center gap-1.5">
+                                    <select v-model="selectedCourier[order.id]" class="rounded-lg border-slate-300 text-xs py-1">
+                                        <option value="steadfast">Steadfast</option>
+                                        <option value="pathao">Pathao</option>
+                                        <option value="redx">RedX</option>
+                                    </select>
+                                    <button @click="sendToCourier(order.id)" class="px-2 py-1 rounded-lg bg-slate-800 text-white text-[11px] font-bold hover:bg-slate-900">Send</button>
+                                </div>
+                            </td>
+                            <td class="px-4 py-3 text-right space-x-2">
+                                <button v-if="order.status === 'draft'" @click="confirmOrder(order.id)" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold">Confirm</button>
+                                <button v-if="order.status === 'confirmed'" @click="dispatchOrder(order.id)" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">Dispatch</button>
+                                <button v-if="['draft', 'confirmed'].includes(order.status)" @click="cancelOrder(order.id)" class="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 text-xs font-bold">Cancel</button>
+                            </td>
+                        </tr>
+                        <tr v-if="!orders.data?.length">
+                            <td colspan="7" class="px-4 py-10 text-center text-slate-400 text-sm">No online orders yet.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </AppLayout>
+</template>

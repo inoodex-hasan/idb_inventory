@@ -19,6 +19,7 @@ class ProductVariant extends Model
         'name',
         'sku',
         'barcode',
+        'image',
         'attributes',
         'cost_price',
         'unit_price',
@@ -35,11 +36,23 @@ class ProductVariant extends Model
     protected $appends = [
         'total_stock',
         'selling_price',
+        'image_url',
     ];
 
     public function getSellingPriceAttribute(): float
     {
         return (float) ($this->attributes['unit_price'] ?? 0.00);
+    }
+
+    public function getImageUrlAttribute(): ?string
+    {
+        if (empty($this->image)) {
+            return null;
+        }
+        if (str_starts_with($this->image, 'http://') || str_starts_with($this->image, 'https://')) {
+            return $this->image;
+        }
+        return '/storage/' . ltrim($this->image, '/');
     }
 
     public function setSellingPriceAttribute($value): void

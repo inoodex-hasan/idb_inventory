@@ -33,6 +33,7 @@ const form = useForm({
     is_active: Boolean(props.product.is_active),
     image: null,
     remove_image: false,
+    variant_images: {},
     description: props.product.description || '',
     variants: (props.product.variants || []).map(v => ({
         id: v.id,
@@ -44,6 +45,7 @@ const form = useForm({
         selling_price: Number(v.unit_price ?? props.product.selling_price),
         total_stock: Number(v.total_stock ?? 0),
         is_active: Boolean(v.is_active),
+        image_url: v.image_url || null,
     })),
 });
 
@@ -888,12 +890,19 @@ function submit() {
                                             </div>
                                         </td>
                                         <td class="py-2 px-3">
-                                            <input 
-                                                type="text" 
-                                                v-model="v.barcode" 
-                                                placeholder="Barcode"
-                                                class="w-full px-2 py-1 text-xs font-mono rounded-lg border border-slate-200 focus:border-violet-500 focus:ring-1 focus:ring-violet-500"
-                                            />
+                                            <div class="flex items-center gap-1.5">
+                                                <input 
+                                                    type="text" 
+                                                    v-model="v.barcode" 
+                                                    placeholder="Barcode"
+                                                    class="w-full px-2 py-1 text-xs font-mono rounded-lg border border-slate-200 focus:border-violet-500 focus:ring-1 focus:ring-violet-500"
+                                                />
+                                                <img v-if="v.image_url && !form.variant_images[vIdx]" :src="v.image_url" alt="" title="Current variant image" class="shrink-0 h-6 w-6 rounded object-cover border border-slate-200" @error="$event.target.style.display = 'none'" />
+                                                <label class="shrink-0 cursor-pointer px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[10px] font-semibold text-slate-600" title="Variant Image (WebP)">
+                                                    <span>{{ form.variant_images[vIdx] ? '✓ Img' : '+ Img' }}</span>
+                                                    <input type="file" accept="image/*" class="hidden" @change="e => { if (e.target.files[0]) form.variant_images[vIdx] = e.target.files[0]; }" />
+                                                </label>
+                                            </div>
                                         </td>
                                         <td class="py-2 px-3">
                                             <input 

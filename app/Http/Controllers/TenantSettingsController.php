@@ -75,7 +75,7 @@ class TenantSettingsController extends Controller
             abort(403, 'No active tenant workspace selected.');
         }
 
-        if (!$user->isSuperAdmin() && !$user->ownsTeam($team) && !$user->hasTeamRole($team, 'admin')) {
+        if (!$user->ownsTeam($team) && !$user->hasTeamRole($team, 'admin')) {
             abort(403, 'Only organization owners or administrators can update company settings.');
         }
 
@@ -201,7 +201,7 @@ class TenantSettingsController extends Controller
             abort(403, 'No active tenant workspace selected.');
         }
 
-        if (!$user->isSuperAdmin() && !$user->ownsTeam($team) && !$user->hasTeamRole($team, 'admin')) {
+        if (!$user->ownsTeam($team) && !$user->hasTeamRole($team, 'admin')) {
             abort(403, 'Only organization owners or administrators can modify branding assets.');
         }
 
@@ -232,7 +232,7 @@ class TenantSettingsController extends Controller
             abort(403, 'No active tenant workspace selected.');
         }
 
-        if (!$user->isSuperAdmin() && !$user->ownsTeam($team) && !$user->hasTeamRole($team, 'admin')) {
+        if (!$user->ownsTeam($team) && !$user->hasTeamRole($team, 'admin')) {
             abort(403, 'Only organization owners or administrators can modify branding assets.');
         }
 

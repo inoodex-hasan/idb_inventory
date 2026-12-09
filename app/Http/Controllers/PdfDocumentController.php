@@ -18,7 +18,7 @@ class PdfDocumentController extends Controller
         $user = Auth::user();
         $order->load(['customer', 'warehouse', 'items.product', 'items.serials', 'creator', 'team', 'returns.items.product']);
 
-        if (!$user->isSuperAdmin() && (!$order->team || !$user->belongsToTeam($order->team) || $order->team_id !== $user->current_team_id)) {
+        if ((!$order->team || !$user->belongsToTeam($order->team) || $order->team_id !== $user->current_team_id)) {
             abort(403, 'Unauthorized access to tenant document.');
         }
 
@@ -62,7 +62,7 @@ class PdfDocumentController extends Controller
         $user = Auth::user();
         $order->load(['customer', 'warehouse', 'items.product', 'team']);
 
-        if (!$user->isSuperAdmin() && (!$order->team || !$user->belongsToTeam($order->team) || $order->team_id !== $user->current_team_id)) {
+        if ((!$order->team || !$user->belongsToTeam($order->team) || $order->team_id !== $user->current_team_id)) {
             abort(403, 'Unauthorized access to tenant document.');
         }
 
@@ -93,7 +93,7 @@ class PdfDocumentController extends Controller
         $user = Auth::user();
         $order->load(['supplier', 'warehouse', 'items.product', 'team']);
 
-        if (!$user->isSuperAdmin() && (!$order->team || !$user->belongsToTeam($order->team) || $order->team_id !== $user->current_team_id)) {
+        if ((!$order->team || !$user->belongsToTeam($order->team) || $order->team_id !== $user->current_team_id)) {
             abort(403, 'Unauthorized access to tenant document.');
         }
 
@@ -124,7 +124,7 @@ class PdfDocumentController extends Controller
         $user = Auth::user();
         $order->load(['customer', 'warehouse', 'items.product', 'team']);
 
-        if (!$user->isSuperAdmin() && (!$order->team || !$user->belongsToTeam($order->team) || $order->team_id !== $user->current_team_id)) {
+        if ((!$order->team || !$user->belongsToTeam($order->team) || $order->team_id !== $user->current_team_id)) {
             abort(403, 'Unauthorized access to tenant document.');
         }
 
@@ -172,7 +172,7 @@ class PdfDocumentController extends Controller
         $user = Auth::user();
         $order->load(['customer', 'warehouse', 'items.product', 'team']);
 
-        if (!$user->isSuperAdmin() && (!$order->team || !$user->belongsToTeam($order->team) || $order->team_id !== $user->current_team_id)) {
+        if ((!$order->team || !$user->belongsToTeam($order->team) || $order->team_id !== $user->current_team_id)) {
             abort(403, 'Unauthorized access to tenant document.');
         }
 
@@ -205,7 +205,7 @@ class PdfDocumentController extends Controller
         $user = Auth::user();
         $quotation->load(['customer', 'items.product', 'team']);
 
-        if (!$user->isSuperAdmin() && (!$quotation->team || !$user->belongsToTeam($quotation->team) || $quotation->team_id !== $user->current_team_id)) {
+        if ((!$quotation->team || !$user->belongsToTeam($quotation->team) || $quotation->team_id !== $user->current_team_id)) {
             abort(403, 'Unauthorized access to tenant document.');
         }
 
@@ -236,7 +236,7 @@ class PdfDocumentController extends Controller
         $user = Auth::user();
         $challan->load(['customer', 'warehouse', 'salesOrder', 'items.product', 'team']);
 
-        if (!$user->isSuperAdmin() && (!$challan->team || !$user->belongsToTeam($challan->team) || $challan->team_id !== $user->current_team_id)) {
+        if ((!$challan->team || !$user->belongsToTeam($challan->team) || $challan->team_id !== $user->current_team_id)) {
             abort(403, 'Unauthorized access to tenant document.');
         }
 
@@ -267,7 +267,7 @@ class PdfDocumentController extends Controller
         $user = Auth::user();
         $order->load(['supplier', 'warehouse', 'team']);
 
-        if (!$user->isSuperAdmin() && (!$order->team || !$user->belongsToTeam($order->team) || $order->team_id !== $user->current_team_id)) {
+        if ((!$order->team || !$user->belongsToTeam($order->team) || $order->team_id !== $user->current_team_id)) {
             abort(403, 'Unauthorized access to tenant document.');
         }
 
@@ -300,7 +300,7 @@ class PdfDocumentController extends Controller
         $user = Auth::user();
         $return->load(['customer', 'warehouse', 'salesOrder', 'items.product', 'team']);
 
-        if (!$user->isSuperAdmin() && (!$return->team || !$user->belongsToTeam($return->team) || $return->team_id !== $user->current_team_id)) {
+        if ((!$return->team || !$user->belongsToTeam($return->team) || $return->team_id !== $user->current_team_id)) {
             abort(403, 'Unauthorized access to tenant document.');
         }
 
@@ -333,7 +333,7 @@ class PdfDocumentController extends Controller
         $user = Auth::user();
         $ticket->load(['customer', 'technician', 'team']);
 
-        if (!$user->isSuperAdmin() && (!$ticket->team || !$user->belongsToTeam($ticket->team) || $ticket->team_id !== $user->current_team_id)) {
+        if ((!$ticket->team || !$user->belongsToTeam($ticket->team) || $ticket->team_id !== $user->current_team_id)) {
             abort(403, 'Unauthorized access to tenant document.');
         }
 
@@ -368,7 +368,7 @@ class PdfDocumentController extends Controller
         $user = Auth::user();
         $ticket->load(['customer', 'technician', 'items.product', 'team']);
 
-        if (!$user->isSuperAdmin() && (!$ticket->team || !$user->belongsToTeam($ticket->team) || $ticket->team_id !== $user->current_team_id)) {
+        if ((!$ticket->team || !$user->belongsToTeam($ticket->team) || $ticket->team_id !== $user->current_team_id)) {
             abort(403, 'Unauthorized access to tenant document.');
         }
 
@@ -401,7 +401,7 @@ class PdfDocumentController extends Controller
         $user = Auth::user();
         $project->load(['client', 'items.product', 'costs.category', 'bills', 'team', 'creator']);
 
-        if (!$user->isSuperAdmin() && (!$project->team || !$user->belongsToTeam($project->team) || $project->team_id !== $user->current_team_id)) {
+        if ((!$project->team || !$user->belongsToTeam($project->team) || $project->team_id !== $user->current_team_id)) {
             abort(403, 'Unauthorized access to tenant document.');
         }
 
@@ -434,7 +434,7 @@ class PdfDocumentController extends Controller
         $user = Auth::user();
         $payroll->load(['employee', 'team', 'creator']);
 
-        if (!$user->isSuperAdmin() && (!$payroll->team || !$user->belongsToTeam($payroll->team) || $payroll->team_id !== $user->current_team_id)) {
+        if ((!$payroll->team || !$user->belongsToTeam($payroll->team) || $payroll->team_id !== $user->current_team_id)) {
             abort(403, 'Unauthorized access to tenant document.');
         }
 

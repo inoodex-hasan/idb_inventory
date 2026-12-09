@@ -229,13 +229,13 @@ async function inspectStock(wh) {
                                         v-if="wh.type === 'warehouse'"
                                         class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200"
                                     >
-                                        📦 Central Godown
+                                        Central Godown
                                     </span>
                                     <span 
                                         v-else
                                         class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200"
                                     >
-                                        🏪 Retail Outlet
+                                        Retail Outlet
                                     </span>
                                 </div>
                             </div>
@@ -372,7 +372,7 @@ async function inspectStock(wh) {
                                 />
                                 <div>
                                     <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                                        <span>🏪 Retail Shop / Outlet</span>
+                                        <span>Retail Shop / Outlet</span>
                                     </div>
                                     <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">
                                         Customer-facing store with POS counter & retail stock
@@ -392,7 +392,7 @@ async function inspectStock(wh) {
                                 />
                                 <div>
                                     <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                                        <span>📦 Central Godown</span>
+                                        <span>Central Godown</span>
                                     </div>
                                     <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">
                                         Bulk storage & supplier receiving hub (Storage only)

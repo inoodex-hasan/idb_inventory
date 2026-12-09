@@ -12,7 +12,6 @@ use App\Models\Warehouse;
 use App\Services\CatalogImportExportService;
 use App\Services\SerialService;
 use App\Services\StockService;
-use App\Services\SubscriptionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -150,6 +149,8 @@ class ProductController extends Controller
             'variants.*.is_active' => 'boolean',
             'variants.*.initial_stock_quantity' => 'nullable|numeric|min:0',
             'variants.*.initial_serials' => 'nullable|string',
+            'variant_images' => 'nullable|array',
+            'variant_images.*' => 'nullable|image|max:3072',
         ]);
 
         $hasVariants = (bool) ($validated['has_variants'] ?? false);
@@ -208,7 +209,7 @@ class ProductController extends Controller
             }
         }
 
-        unset($validated['initial_warehouse_id'], $validated['initial_stock_quantity'], $validated['initial_serials'], $validated['variants']);
+        unset($validated['initial_warehouse_id'], $validated['initial_stock_quantity'], $validated['initial_serials'], $validated['variants'], $validated['variant_images']);
 
         if ($request->hasFile('image')) {
             $validated['image'] = app(\App\Services\ImageService::class)->storeAsWebp($request->file('image'), "products/{$teamId}");
@@ -218,11 +219,19 @@ class ProductController extends Controller
             $product = Product::create($validated);
 
             if ($hasVariants && !empty($variants)) {
-                foreach ($variants as $vData) {
+                foreach ($variants as $idx => $vData) {
                     $costPrice = isset($vData['cost_price']) && $vData['cost_price'] !== '' ? (float) $vData['cost_price'] : (float) $product->cost_price;
                     $sellingPrice = isset($vData['selling_price']) && $vData['selling_price'] !== '' 
                         ? (float) $vData['selling_price'] 
                         : (isset($vData['unit_price']) ? (float) $vData['unit_price'] : (float) $product->unit_price);
+
+                    $variantImage = null;
+                    if (request()->hasFile("variant_images.{$idx}")) {
+                        $variantImage = app(\App\Services\ImageService::class)->storeAsWebp(
+                            request()->file("variant_images.{$idx}"),
+                            "products/{$teamId}/variants"
+                        );
+                    }
 
                     $variant = ProductVariant::create([
                         'team_id' => $teamId,
@@ -230,6 +239,7 @@ class ProductController extends Controller
                         'name' => $vData['name'],
                         'sku' => $vData['sku'],
                         'barcode' => !empty($vData['barcode']) ? $vData['barcode'] : null,
+                        'image' => $variantImage,
                         'attributes' => $vData['attributes'] ?? null,
                         'cost_price' => $costPrice,
                         'unit_price' => $sellingPrice,
@@ -345,6 +355,8 @@ class ProductController extends Controller
             'variants.*.unit_price' => 'nullable|numeric|min:0',
             'variants.*.selling_price' => 'nullable|numeric|min:0',
             'variants.*.is_active' => 'boolean',
+            'variant_images' => 'nullable|array',
+            'variant_images.*' => 'nullable|image|max:3072',
         ]);
 
         $hasVariants = (bool) ($validated['has_variants'] ?? false);
@@ -389,23 +401,31 @@ class ProductController extends Controller
             unset($validated['image']);
         }
 
-        unset($validated['remove_image'], $validated['variants']);
+        unset($validated['remove_image'], $validated['variants'], $validated['variant_images']);
 
         DB::transaction(function () use ($product, $validated, $hasVariants, $variants, $teamId) {
             $product->update($validated);
 
             if ($hasVariants) {
                 $savedIds = [];
-                foreach ($variants as $vData) {
+                foreach ($variants as $idx => $vData) {
                     $costPrice = isset($vData['cost_price']) && $vData['cost_price'] !== '' ? (float) $vData['cost_price'] : (float) $product->cost_price;
                     $sellingPrice = isset($vData['selling_price']) && $vData['selling_price'] !== '' 
                         ? (float) $vData['selling_price'] 
                         : (isset($vData['unit_price']) ? (float) $vData['unit_price'] : (float) $product->unit_price);
 
+                    $uploadedVariantImage = null;
+                    if (request()->hasFile("variant_images.{$idx}")) {
+                        $uploadedVariantImage = app(\App\Services\ImageService::class)->storeAsWebp(
+                            request()->file("variant_images.{$idx}"),
+                            "products/{$teamId}/variants"
+                        );
+                    }
+
                     if (!empty($vData['id'])) {
                         $existing = ProductVariant::where('product_id', $product->id)->where('id', $vData['id'])->first();
                         if ($existing) {
-                            $existing->update([
+                            $updateData = [
                                 'name' => $vData['name'],
                                 'sku' => $vData['sku'],
                                 'barcode' => !empty($vData['barcode']) ? $vData['barcode'] : null,
@@ -413,7 +433,14 @@ class ProductController extends Controller
                                 'cost_price' => $costPrice,
                                 'unit_price' => $sellingPrice,
                                 'is_active' => $vData['is_active'] ?? true,
-                            ]);
+                            ];
+                            if ($uploadedVariantImage) {
+                                if ($existing->image) {
+                                    \Illuminate\Support\Facades\Storage::disk('public')->delete($existing->image);
+                                }
+                                $updateData['image'] = $uploadedVariantImage;
+                            }
+                            $existing->update($updateData);
                             $savedIds[] = $existing->id;
                             continue;
                         }
@@ -425,6 +452,7 @@ class ProductController extends Controller
                         'name' => $vData['name'],
                         'sku' => $vData['sku'],
                         'barcode' => !empty($vData['barcode']) ? $vData['barcode'] : null,
+                        'image' => $uploadedVariantImage,
                         'attributes' => $vData['attributes'] ?? null,
                         'cost_price' => $costPrice,
                         'unit_price' => $sellingPrice,

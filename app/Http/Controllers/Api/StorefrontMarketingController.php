@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Coupon;
+use App\Models\NewsletterSubscriber;
+use App\Models\StorefrontBanner;
+use App\Models\Team;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class StorefrontMarketingController extends Controller
+{
+    private function teamId(): int
+    {
+        return (int) (Team::first()?->id ?? 1);
+    }
+
+    public function banners(Request $request): JsonResponse
+    {
+        $query = StorefrontBanner::withoutGlobalScopes()
+            ->where('team_id', $this->teamId())
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderByDesc('id');
+
+        if ($request->filled('position')) {
+            $query->where('position', $request->string('position')->toString());
+        }
+
+        return response()->json(['data' => $query->get()]);
+    }
+
+    public function validateCoupon(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'code' => 'required|string|max:50',
+            'subtotal' => 'required|numeric|min:0',
+        ]);
+
+        $coupon = Coupon::withoutGlobalScopes()
+            ->where('team_id', $this->teamId())
+            ->where('code', strtoupper(trim($validated['code'])))
+            ->where('is_active', true)
+            ->first();
+
+        if (!$coupon) {
+            return response()->json(['valid' => false, 'message' => 'Invalid coupon code.'], 422);
+        }
+
+        if ($coupon->expires_at && $coupon->expires_at->isPast()) {
+            return response()->json(['valid' => false, 'message' => 'This coupon has expired.'], 422);
+        }
+
+        if ($coupon->max_uses !== null && $coupon->used_count >= $coupon->max_uses) {
+            return response()->json(['valid' => false, 'message' => 'Coupon usage limit reached.'], 422);
+        }
+
+        $subtotal = (float) $validated['subtotal'];
+        if ($subtotal < (float) $coupon->min_order_amount) {
+            return response()->json([
+                'valid' => false,
+                'message' => 'Minimum order amount is ' . number_format((float) $coupon->min_order_amount, 2),
+            ], 422);
+        }
+
+        $discount = $coupon->type === 'percent'
+            ? round($subtotal * ((float) $coupon->value / 100), 2)
+            : min($subtotal, (float) $coupon->value);
+
+        return response()->json([
+            'valid' => true,
+            'code' => $coupon->code,
+            'type' => $coupon->type,
+            'value' => (float) $coupon->value,
+            'discount_amount' => $discount,
+        ]);
+    }
+
+    public function subscribeNewsletter(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => 'required|email|max:255',
+        ]);
+
+        NewsletterSubscriber::withoutGlobalScopes()->firstOrCreate([
+            'team_id' => $this->teamId(),
+            'email' => strtolower(trim($validated['email'])),
+        ]);
+
+        return response()->json(['message' => 'Subscribed successfully.'], 201);
+    }
+}

@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\SiteSetting;
+use App\Models\Warehouse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+
+class EcommerceSettingsController extends Controller
+{
+    public function index()
+    {
+        $user = Auth::user();
+        $team = $user->currentTeam;
+        abort_unless($user->ownsTeam($team) || $user->hasRole(['owner', 'admin']), 403);
+        $teamId = $user->current_team_id;
+        $warehouses = Warehouse::where('team_id', $teamId)
+            ->where('is_active', true)
+            ->orderByDesc('is_default')
+            ->orderBy('name')
+            ->get(['id', 'name', 'code', 'is_default']);
+
+        return Inertia::render('Ecommerce/Settings', [
+            'warehouses' => $warehouses,
+            'settings' => [
+                'ecommerce_warehouse_id' => SiteSetting::get('ecommerce_warehouse_id', (string) ($warehouses->first()?->id ?? '')),
+                'ecommerce_cod_enabled' => (bool) SiteSetting::get('ecommerce_cod_enabled', true),
+                'ecommerce_shipping_inside' => (float) SiteSetting::get('ecommerce_shipping_inside', 60),
+                'ecommerce_shipping_outside' => (float) SiteSetting::get('ecommerce_shipping_outside', 120),
+                'ecommerce_store_announcement' => SiteSetting::get('ecommerce_store_announcement', ''),
+                'sslcz_store_id' => config('sslcommerz.store_id', ''),
+                'sslcz_store_password' => config('sslcommerz.store_password', ''),
+                'sslcz_sandbox' => (bool) config('sslcommerz.sandbox', true),
+                'sslcz_frontend_url' => config('sslcommerz.frontend_url', 'http://localhost:3000'),
+                'steadfast_api_key' => config('courier.steadfast.api_key', ''),
+                'steadfast_secret_key' => config('courier.steadfast.secret_key', ''),
+                'pathao_client_id' => config('courier.pathao.client_id', ''),
+                'pathao_client_secret' => config('courier.pathao.client_secret', ''),
+                'pathao_username' => config('courier.pathao.username', ''),
+                'pathao_password' => config('courier.pathao.password', ''),
+                'pathao_store_id' => config('courier.pathao.store_id', ''),
+                'redx_access_token' => config('courier.redx.access_token', ''),
+            ],
+        ]);
+    }
+
+    public function update(Request $request)
+    {
+        $user = Auth::user();
+        $team = $user->currentTeam;
+        abort_unless($user->ownsTeam($team) || $user->hasRole(['owner', 'admin']), 403);
+        $teamId = $user->current_team_id;
+
+        $validated = $request->validate([
+            'ecommerce_warehouse_id' => ['required', Rule::exists('warehouses', 'id')->where('team_id', $teamId)],
+            'ecommerce_cod_enabled' => ['boolean'],
+            'ecommerce_shipping_inside' => ['required', 'numeric', 'min:0'],
+            'ecommerce_shipping_outside' => ['required', 'numeric', 'min:0'],
+            'ecommerce_store_announcement' => ['nullable', 'string', 'max:255'],
+            'sslcz_store_id' => ['nullable', 'string', 'max:255'],
+            'sslcz_store_password' => ['nullable', 'string', 'max:255'],
+            'sslcz_sandbox' => ['boolean'],
+            'sslcz_frontend_url' => ['nullable', 'string', 'max:255'],
+            'steadfast_api_key' => ['nullable', 'string', 'max:255'],
+            'steadfast_secret_key' => ['nullable', 'string', 'max:255'],
+            'pathao_client_id' => ['nullable', 'string', 'max:255'],
+            'pathao_client_secret' => ['nullable', 'string', 'max:255'],
+            'pathao_username' => ['nullable', 'string', 'max:255'],
+            'pathao_password' => ['nullable', 'string', 'max:255'],
+            'pathao_store_id' => ['nullable', 'string', 'max:255'],
+            'redx_access_token' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        SiteSetting::set('ecommerce_warehouse_id', (string) $validated['ecommerce_warehouse_id']);
+        SiteSetting::set('ecommerce_cod_enabled', $request->boolean('ecommerce_cod_enabled') ? '1' : '0');
+        SiteSetting::set('ecommerce_shipping_inside', (string) $validated['ecommerce_shipping_inside']);
+        SiteSetting::set('ecommerce_shipping_outside', (string) $validated['ecommerce_shipping_outside']);
+        SiteSetting::set('ecommerce_store_announcement', (string) ($validated['ecommerce_store_announcement'] ?? ''));
+
+        $this->setEnvValues([
+            'SSLCZ_STORE_ID' => $validated['sslcz_store_id'] ?? '',
+            'SSLCZ_STORE_PASSWORD' => $validated['sslcz_store_password'] ?? '',
+            'SSLCZ_SANDBOX' => $request->boolean('sslcz_sandbox') ? 'true' : 'false',
+            'SSLCZ_FRONTEND_URL' => $validated['sslcz_frontend_url'] ?? 'http://localhost:3000',
+            'STEADFAST_API_KEY' => $validated['steadfast_api_key'] ?? '',
+            'STEADFAST_SECRET_KEY' => $validated['steadfast_secret_key'] ?? '',
+            'PATHAO_CLIENT_ID' => $validated['pathao_client_id'] ?? '',
+            'PATHAO_CLIENT_SECRET' => $validated['pathao_client_secret'] ?? '',
+            'PATHAO_USERNAME' => $validated['pathao_username'] ?? '',
+            'PATHAO_PASSWORD' => $validated['pathao_password'] ?? '',
+            'PATHAO_STORE_ID' => $validated['pathao_store_id'] ?? '',
+            'REDX_ACCESS_TOKEN' => $validated['redx_access_token'] ?? '',
+        ]);
+
+        Cache::forget('site_settings_shared_payload');
+        Artisan::call('config:clear');
+
+        return back()->with('success', 'E-Commerce settings & .env credentials updated.');
+    }
+
+    private function setEnvValues(array $values): void
+    {
+        $envPath = base_path('.env');
+        if (!file_exists($envPath)) {
+            return;
+        }
+
+        $content = file_get_contents($envPath);
+
+        foreach ($values as $key => $rawValue) {
+            $value = (string) $rawValue;
+            $escaped = preg_match('/\s|[#"\'\\\\]/', $value)
+                ? '"' . str_replace('"', '\\"', $value) . '"'
+                : $value;
+
+            $pattern = "/^{$key}=.*/m";
+            if (preg_match($pattern, $content)) {
+                $content = preg_replace($pattern, "{$key}={$escaped}", $content);
+            } else {
+                $content = rtrim($content) . "\n{$key}={$escaped}\n";
+            }
+        }
+
+        file_put_contents($envPath, $content);
+    }
+}

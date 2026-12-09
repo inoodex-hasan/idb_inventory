@@ -577,7 +577,7 @@ class PosController extends Controller
         }
 
         if ($order) {
-            abort_if($order->team_id !== $teamId && !Auth::user()->isSuperAdmin(), 403);
+            abort_if($order->team_id !== $teamId, 403);
             $order->load(['customer', 'warehouse', 'items.product.category', 'creator']);
         } else {
             $order = SalesOrder::where('team_id', $teamId)->latest('id')->first();
