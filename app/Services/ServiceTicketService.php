@@ -324,7 +324,7 @@ class ServiceTicketService
     {
         $prefix = 'SRV-' . Carbon::now()->format('Ymd') . '-';
 
-        $lastTicket = ServiceTicket::where('team_id', $teamId)
+        $lastTicket = ServiceTicket::withTrashed()->where('team_id', $teamId)
             ->where('ticket_number', 'LIKE', $prefix . '%')
             ->lockForUpdate()
             ->latest('id')

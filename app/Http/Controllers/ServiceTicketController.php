@@ -85,7 +85,7 @@ class ServiceTicketController extends Controller
         $warehouses = Warehouse::where('team_id', $teamId)->where('is_active', true)->orderBy('name')->get();
 
         $prefix = 'SRV-' . Carbon::now()->format('Ymd') . '-';
-        $last = ServiceTicket::where('team_id', $teamId)->where('ticket_number', 'LIKE', $prefix . '%')->latest('id')->first();
+        $last = ServiceTicket::withTrashed()->where('team_id', $teamId)->where('ticket_number', 'LIKE', $prefix . '%')->latest('id')->first();
         $nextNum = $last ? str_pad((int) substr($last->ticket_number, -4) + 1, 4, '0', STR_PAD_LEFT) : '0001';
         $nextTicketNumber = $prefix . $nextNum;
 

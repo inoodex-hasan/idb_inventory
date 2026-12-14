@@ -396,7 +396,7 @@ class ProjectService
     {
         $prefix = 'PRJ-' . Carbon::now()->format('Ymd') . '-';
 
-        $lastProject = Project::where('team_id', $teamId)
+        $lastProject = Project::withTrashed()->where('team_id', $teamId)
             ->where('project_code', 'LIKE', $prefix . '%')
             ->lockForUpdate()
             ->latest('id')

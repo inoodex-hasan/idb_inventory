@@ -86,7 +86,7 @@ class ProjectController extends Controller
         $warehouses = Warehouse::where('team_id', $teamId)->where('is_active', true)->orderBy('name')->get();
 
         $prefix = 'PRJ-' . Carbon::now()->format('Ymd') . '-';
-        $last = Project::where('team_id', $teamId)->where('project_code', 'LIKE', $prefix . '%')->latest('id')->first();
+        $last = Project::withTrashed()->where('team_id', $teamId)->where('project_code', 'LIKE', $prefix . '%')->latest('id')->first();
         $nextNum = $last ? str_pad((int) substr($last->project_code, -4) + 1, 4, '0', STR_PAD_LEFT) : '0001';
         $nextProjectCode = $prefix . $nextNum;
 
