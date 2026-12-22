@@ -67,13 +67,39 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::authenticateUsing(function (Request $request) {
             if ($secret = config('services.turnstile.secret_key')) {
                 $token = (string) $request->input('cf-turnstile-response');
-                $verify = \Illuminate\Support\Facades\Http::asForm()->post('https://challenges.cloudflare.com/turnstile/v0/siteverify', [
-                    'secret' => $secret,
-                    'response' => $token,
-                    'remoteip' => $request->ip(),
-                ]);
+                $passed = false;
 
-                if (!$token || !$verify->json('success')) {
+                if ($token !== '' && strlen($token) <= 2048) {
+                    try {
+                        $verify = \Illuminate\Support\Facades\Http::timeout(10)
+                            ->asForm()
+                            ->post('https://challenges.cloudflare.com/turnstile/v0/siteverify', [
+                                'secret' => $secret,
+                                'response' => $token,
+                                'remoteip' => $request->ip(),
+                            ]);
+
+                        $passed = $verify->ok() && (bool) $verify->json('success');
+
+                        if (!$passed) {
+                            \Illuminate\Support\Facades\Log::warning('Turnstile verification failed', [
+                                'status' => $verify->status(),
+                                'error_codes' => $verify->json('error-codes'),
+                                'hostname' => $verify->json('hostname'),
+                            ]);
+                        }
+                    } catch (\Throwable $e) {
+                        \Illuminate\Support\Facades\Log::error('Turnstile request failed', [
+                            'message' => $e->getMessage(),
+                        ]);
+                    }
+                } else {
+                    \Illuminate\Support\Facades\Log::warning('Turnstile token missing or invalid length', [
+                        'length' => strlen($token),
+                    ]);
+                }
+
+                if (!$passed) {
                     throw \Illuminate\Validation\ValidationException::withMessages([
                         'cf-turnstile-response' => 'Please complete the Cloudflare Turnstile security check.',
                     ]);
