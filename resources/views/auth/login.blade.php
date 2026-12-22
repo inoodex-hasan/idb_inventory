@@ -83,7 +83,8 @@
 
         <button
           type="submit"
-          class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm transition"
+          onclick="this.disabled=true; this.form.submit();"
+          class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-bold shadow-sm transition"
         >
           Sign In
         </button>

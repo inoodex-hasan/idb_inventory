@@ -65,7 +65,7 @@ class FortifyServiceProvider extends ServiceProvider
 
         // Support authentication via either Email or Mobile Phone Number
         Fortify::authenticateUsing(function (Request $request) {
-            if ($secret = config('services.turnstile.secret_key')) {
+            if (($secret = config('services.turnstile.secret_key')) && !$request->attributes->get('_turnstile_verified')) {
                 $token = (string) $request->input('cf-turnstile-response');
                 $passed = false;
 
@@ -81,7 +81,9 @@ class FortifyServiceProvider extends ServiceProvider
 
                         $passed = $verify->ok() && (bool) $verify->json('success');
 
-                        if (!$passed) {
+                        if ($passed) {
+                            $request->attributes->set('_turnstile_verified', true);
+                        } else {
                             \Illuminate\Support\Facades\Log::warning('Turnstile verification failed', [
                                 'status' => $verify->status(),
                                 'error_codes' => $verify->json('error-codes'),
