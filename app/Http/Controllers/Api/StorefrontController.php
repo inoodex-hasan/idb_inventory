@@ -62,7 +62,7 @@ class StorefrontController extends Controller
             ->where('is_active', true)
             ->where('is_published', true)
             ->whereNull('deleted_at')
-            ->with(['category:id,name,slug', 'brand:id,name,slug,logo']);
+            ->with(['category:id,name,slug', 'brand:id,name,slug']);
 
         if ($request->filled('category')) {
             $cat = trim($request->string('category')->toString());
@@ -173,7 +173,7 @@ class StorefrontController extends Controller
             ->where('is_active', true)
             ->where('is_published', true)
             ->whereNull('deleted_at')
-            ->with(['category:id,name,slug', 'brand:id,name,slug,logo', 'variants'])
+            ->with(['category:id,name,slug', 'brand:id,name,slug', 'variants'])
             ->firstOrFail();
 
         return response()->json([
@@ -219,7 +219,7 @@ class StorefrontController extends Controller
             ->where('team_id', $teamId)
             ->withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_published', true)])
             ->orderBy('name')
-            ->get(['id', 'name', 'slug', 'logo']);
+            ->get(['id', 'name', 'slug']);
 
         return response()->json(['data' => $brands]);
     }
