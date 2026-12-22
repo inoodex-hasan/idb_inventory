@@ -11,7 +11,10 @@ Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
 
-Route::prefix('store')->group(function () {
+Route::prefix('v1/store')->group(function () {
+    // Public storefront settings
+    Route::get('/settings', [StorefrontController::class, 'settings']);
+
     // Public catalog
     Route::get('/products', [StorefrontController::class, 'products']);
     Route::get('/products/{slug}', [StorefrontController::class, 'productShow']);
@@ -26,7 +29,8 @@ Route::prefix('store')->group(function () {
     // Checkout & order tracking
     Route::post('/checkout-draft', [StorefrontOrderController::class, 'saveDraft'])->middleware('throttle:30,1');
     Route::post('/orders', [StorefrontOrderController::class, 'store'])->middleware('throttle:30,1');
-    Route::get('/orders/track/{trackingCode}', [StorefrontOrderController::class, 'track']);
+    Route::get('/orders/track/{trackingCode}', [StorefrontOrderController::class, 'track'])->middleware('throttle:30,1');
+    Route::post('/orders/track', [StorefrontOrderController::class, 'trackLookup'])->middleware('throttle:30,1');
 
     // SSLCommerz callbacks
     Route::post('/sslcommerz/success', [StorefrontOrderController::class, 'sslcommerzSuccess']);

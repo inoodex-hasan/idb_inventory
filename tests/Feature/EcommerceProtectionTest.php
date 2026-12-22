@@ -57,7 +57,7 @@ class EcommerceProtectionTest extends TestCase
     {
         [$user, $team, $product] = $this->seedStorefrontProduct();
 
-        $response = $this->postJson('/api/store/checkout-draft', [
+        $response = $this->postJson('/api/v1/store/checkout-draft', [
             'customer_name' => 'Rahim',
             'customer_phone' => '01711112222',
             'cart_total' => 500,
@@ -83,7 +83,7 @@ class EcommerceProtectionTest extends TestCase
             'is_active' => true,
         ]);
 
-        $response = $this->postJson('/api/store/orders', [
+        $response = $this->postJson('/api/v1/store/orders', [
             'customer_name' => 'Blocked User',
             'customer_phone' => '01799998888',
             'shipping_address' => ['street' => 'Road 1', 'city' => 'Dhaka'],
@@ -106,8 +106,8 @@ class EcommerceProtectionTest extends TestCase
             'items' => [['product_id' => $product->id, 'quantity' => 1]],
         ];
 
-        $this->postJson('/api/store/orders', $payload)->assertCreated();
-        $this->postJson('/api/store/orders', $payload)->assertStatus(422);
+        $this->postJson('/api/v1/store/orders', $payload)->assertCreated();
+        $this->postJson('/api/v1/store/orders', $payload)->assertStatus(422);
     }
 
     public function test_admin_can_manage_blocked_customers_and_incomplete_checkouts(): void

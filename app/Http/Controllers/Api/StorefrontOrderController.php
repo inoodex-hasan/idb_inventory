@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\BlockedCustomer;
+use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\IncompleteCheckout;
 use App\Models\Product;
@@ -86,6 +87,8 @@ class StorefrontOrderController extends Controller
             'shipping_address.city' => 'required|string|max:100',
             'shipping_address.postal_code' => 'nullable|string|max:30',
             'payment_gateway' => 'required|in:cod,sslcommerz',
+            'shipping_zone' => 'nullable|in:inside,outside',
+            'coupon_code' => 'nullable|string|max:50',
             'notes' => 'nullable|string|max:1000',
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|integer|exists:products,id',
@@ -187,6 +190,42 @@ class StorefrontOrderController extends Controller
                 ];
             }
 
+            $discountAmount = 0.0;
+            $appliedCoupon = null;
+            if (!empty($validated['coupon_code'])) {
+                $coupon = Coupon::withoutGlobalScopes()
+                    ->where('team_id', $teamId)
+                    ->where('code', strtoupper(trim($validated['coupon_code'])))
+                    ->where('is_active', true)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$coupon) {
+                    abort(422, 'Invalid coupon code.');
+                }
+                if ($coupon->expires_at && $coupon->expires_at->isPast()) {
+                    abort(422, 'This coupon has expired.');
+                }
+                if ($coupon->max_uses !== null && $coupon->used_count >= $coupon->max_uses) {
+                    abort(422, 'Coupon usage limit reached.');
+                }
+                if ($subtotal < (float) $coupon->min_order_amount) {
+                    abort(422, 'Minimum order amount is ' . number_format((float) $coupon->min_order_amount, 2));
+                }
+
+                $discountAmount = $coupon->type === 'percent'
+                    ? round($subtotal * ((float) $coupon->value / 100), 2)
+                    : min($subtotal, (float) $coupon->value);
+                $appliedCoupon = $coupon;
+            }
+
+            $shippingZone = $validated['shipping_zone'] ?? 'inside';
+            $shippingCost = $shippingZone === 'outside'
+                ? (float) SiteSetting::get('ecommerce_shipping_outside', 120)
+                : (float) SiteSetting::get('ecommerce_shipping_inside', 60);
+
+            $totalAmount = max(0, round($subtotal - $discountAmount + $shippingCost, 2));
+
             $trackingCode = 'TRK-' . strtoupper(Str::random(8));
             $orderNumber = 'WEB-' . now()->format('Ymd') . '-' . strtoupper(Str::random(5));
 
@@ -204,12 +243,16 @@ class StorefrontOrderController extends Controller
                 'shipping_address' => $validated['shipping_address'],
                 'subtotal' => $subtotal,
                 'tax_amount' => 0,
-                'discount_amount' => 0,
-                'shipping_cost' => 0,
-                'total_amount' => $subtotal,
+                'discount_amount' => $discountAmount,
+                'shipping_cost' => $shippingCost,
+                'total_amount' => $totalAmount,
                 'paid_amount' => 0,
                 'notes' => $validated['notes'] ?? null,
             ]);
+
+            if ($appliedCoupon) {
+                $appliedCoupon->increment('used_count');
+            }
 
             foreach ($lineItems as $line) {
                 SalesOrderItem::create(array_merge($line, [
@@ -217,6 +260,15 @@ class StorefrontOrderController extends Controller
                     'sales_order_id' => $order->id,
                 ]));
             }
+
+            IncompleteCheckout::withoutGlobalScopes()
+                ->where('team_id', $teamId)
+                ->where('customer_phone', $validated['customer_phone'])
+                ->where('status', 'pending')
+                ->update([
+                    'status' => 'converted',
+                    'converted_order_id' => $order->id,
+                ]);
 
             return $order->load('items.product:id,name,slug,image');
         });
@@ -230,10 +282,47 @@ class StorefrontOrderController extends Controller
             'message' => 'Order placed successfully.',
             'order_number' => $order->order_number,
             'order_tracking_code' => $order->order_tracking_code,
+            'subtotal' => (float) $order->subtotal,
+            'discount_amount' => (float) $order->discount_amount,
+            'shipping_cost' => (float) $order->shipping_cost,
             'total_amount' => (float) $order->total_amount,
             'payment_gateway' => $order->payment_gateway,
             'payment_url' => $paymentUrl,
         ], 201);
+    }
+
+    private function formatTrackedOrder(SalesOrder $order): array
+    {
+        return [
+            'order_number' => $order->order_number,
+            'order_tracking_code' => $order->order_tracking_code,
+            'status' => $order->status,
+            'payment_status' => $order->payment_status,
+            'payment_gateway' => $order->payment_gateway,
+            'courier_provider' => $order->courier_provider,
+            'courier_tracking_code' => $order->courier_tracking_code,
+            'courier_status' => $order->courier_status,
+            'subtotal' => (float) $order->subtotal,
+            'discount_amount' => (float) $order->discount_amount,
+            'shipping_cost' => (float) $order->shipping_cost,
+            'total_amount' => (float) $order->total_amount,
+            'shipping_address' => $order->shipping_address,
+            'order_date' => $order->order_date,
+            'customer' => $order->customer,
+            'items' => $order->items->map(fn ($item) => [
+                'id' => $item->id,
+                'product_id' => $item->product_id,
+                'quantity' => $item->quantity,
+                'unit_price' => (float) $item->unit_price,
+                'subtotal' => (float) $item->subtotal,
+                'product' => $item->product ? [
+                    'id' => $item->product->id,
+                    'name' => $item->product->name,
+                    'slug' => $item->product->slug,
+                    'image_url' => $item->product->image_url,
+                ] : null,
+            ])->values(),
+        ];
     }
 
     public function track(string $trackingCode): JsonResponse
@@ -241,21 +330,41 @@ class StorefrontOrderController extends Controller
         $order = SalesOrder::withoutGlobalScopes()
             ->where('team_id', $this->teamId())
             ->where('order_tracking_code', $trackingCode)
-            ->with(['items.product:id,name,slug,image', 'customer:id,name,phone'])
+            ->with(['items.product:id,name,slug,image', 'customer:id,name,phone,email'])
             ->firstOrFail();
 
-        return response()->json([
-            'order_number' => $order->order_number,
-            'order_tracking_code' => $order->order_tracking_code,
-            'status' => $order->status,
-            'payment_status' => $order->payment_status,
-            'payment_gateway' => $order->payment_gateway,
-            'total_amount' => (float) $order->total_amount,
-            'shipping_address' => $order->shipping_address,
-            'order_date' => $order->order_date,
-            'customer' => $order->customer,
-            'items' => $order->items,
+        return response()->json($this->formatTrackedOrder($order));
+    }
+
+    public function trackLookup(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'order_number' => 'required|string|max:100',
+            'contact' => 'required|string|max:255',
         ]);
+
+        $code = trim($validated['order_number']);
+        $contact = strtolower(trim($validated['contact']));
+
+        $order = SalesOrder::withoutGlobalScopes()
+            ->where('team_id', $this->teamId())
+            ->where('channel', 'ecommerce')
+            ->where(function ($q) use ($code) {
+                $q->where('order_number', $code)
+                    ->orWhere('order_tracking_code', $code);
+            })
+            ->whereHas('customer', function ($q) use ($contact) {
+                $q->where('phone', $contact)
+                    ->orWhereRaw('LOWER(email) = ?', [$contact]);
+            })
+            ->with(['items.product:id,name,slug,image', 'customer:id,name,phone,email'])
+            ->first();
+
+        if (!$order) {
+            return response()->json(['message' => 'No matching order found.'], 404);
+        }
+
+        return response()->json($this->formatTrackedOrder($order));
     }
 
     private function initiateSslcommerz(SalesOrder $order, array $validated): ?string
@@ -272,10 +381,10 @@ class StorefrontOrderController extends Controller
             'total_amount' => $order->total_amount,
             'currency' => 'BDT',
             'tran_id' => $order->order_tracking_code,
-            'success_url' => url('/api/store/sslcommerz/success'),
-            'fail_url' => url('/api/store/sslcommerz/fail'),
-            'cancel_url' => url('/api/store/sslcommerz/cancel'),
-            'ipn_url' => url('/api/store/sslcommerz/ipn'),
+            'success_url' => url('/api/v1/store/sslcommerz/success'),
+            'fail_url' => url('/api/v1/store/sslcommerz/fail'),
+            'cancel_url' => url('/api/v1/store/sslcommerz/cancel'),
+            'ipn_url' => url('/api/v1/store/sslcommerz/ipn'),
             'shipping_method' => 'Courier',
             'product_name' => 'Order ' . $order->order_number,
             'product_category' => 'General',
@@ -322,7 +431,7 @@ class StorefrontOrderController extends Controller
 
         return in_array($status, ['VALID', 'VALIDATED'], true)
             && $amount >= $expectedAmount
-            && ($tranId === '' || $tranId === $expectedTranId);
+            && $tranId === $expectedTranId;
     }
 
     public function sslcommerzSuccess(Request $request): RedirectResponse

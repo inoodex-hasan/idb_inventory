@@ -36,6 +36,22 @@ class StorefrontController extends Controller
         return (int) $query->sum('quantity');
     }
 
+    public function settings(): JsonResponse
+    {
+        $team = Team::first();
+
+        return response()->json([
+            'store_name' => $team?->name ?? config('app.name'),
+            'currency_code' => $team?->currency_code ?? 'BDT',
+            'currency_symbol' => $team?->currency_symbol ?? '৳',
+            'cod_enabled' => SiteSetting::get('ecommerce_cod_enabled', '1') === '1',
+            'shipping_inside' => (float) SiteSetting::get('ecommerce_shipping_inside', 60),
+            'shipping_outside' => (float) SiteSetting::get('ecommerce_shipping_outside', 120),
+            'announcement' => (string) SiteSetting::get('ecommerce_store_announcement', ''),
+            'checkout_guard_enabled' => SiteSetting::get('checkout_guard_enabled', '1') === '1',
+        ]);
+    }
+
     public function products(Request $request): JsonResponse
     {
         $teamId = $this->teamId();
@@ -46,20 +62,47 @@ class StorefrontController extends Controller
             ->where('is_active', true)
             ->where('is_published', true)
             ->whereNull('deleted_at')
-            ->with(['category:id,name', 'brand:id,name,logo']);
+            ->with(['category:id,name,slug', 'brand:id,name,slug,logo']);
 
         if ($request->filled('category')) {
-            $cat = $request->string('category')->toString();
-            $query->whereHas('category', fn ($q) => $q->where('slug', $cat)->orWhere('id', $cat));
+            $cat = trim($request->string('category')->toString());
+            $query->whereHas('category', function ($q) use ($cat) {
+                $q->where('slug', $cat);
+                if (is_numeric($cat)) {
+                    $q->orWhere('id', (int) $cat);
+                }
+            });
         }
 
         if ($request->filled('brand')) {
-            $brand = $request->string('brand')->toString();
-            $query->whereHas('brand', fn ($q) => $q->where('slug', $brand)->orWhere('id', $brand));
+            $rawBrand = $request->input('brand');
+            $brands = is_array($rawBrand)
+                ? array_filter(array_map('trim', $rawBrand))
+                : array_filter(array_map('trim', explode(',', (string) $rawBrand)));
+
+            if (!empty($brands)) {
+                $slugs = array_values(array_filter($brands, fn ($b) => !is_numeric($b)));
+                $ids = array_values(array_map('intval', array_filter($brands, fn ($b) => is_numeric($b))));
+
+                $query->whereHas('brand', function ($q) use ($slugs, $ids) {
+                    $q->where(function ($sub) use ($slugs, $ids) {
+                        if (!empty($slugs)) {
+                            $sub->whereIn('slug', $slugs)->orWhereIn('name', $slugs);
+                        }
+                        if (!empty($ids)) {
+                            $sub->orWhereIn('id', $ids);
+                        }
+                    });
+                });
+            }
         }
 
         if ($request->boolean('featured')) {
             $query->where('featured', true);
+        }
+
+        if ($request->boolean('has_offer')) {
+            $query->where('offer_percent', '>', 0);
         }
 
         if ($request->filled('search')) {
@@ -82,6 +125,8 @@ class StorefrontController extends Controller
         match ($request->input('sort', 'newest')) {
             'price_asc' => $query->orderBy('unit_price', 'asc'),
             'price_desc' => $query->orderBy('unit_price', 'desc'),
+            'discount_desc' => $query->orderByDesc('offer_percent')->orderByDesc('id'),
+            'best_selling' => $query->withSum('salesOrderItems as units_sold', 'quantity')->orderByDesc('units_sold')->orderByDesc('id'),
             default => $query->orderByDesc('id'),
         };
 
@@ -128,7 +173,7 @@ class StorefrontController extends Controller
             ->where('is_active', true)
             ->where('is_published', true)
             ->whereNull('deleted_at')
-            ->with(['category:id,name', 'brand:id,name,logo', 'variants'])
+            ->with(['category:id,name,slug', 'brand:id,name,slug,logo', 'variants'])
             ->firstOrFail();
 
         return response()->json([
@@ -161,7 +206,7 @@ class StorefrontController extends Controller
             ->where('team_id', $teamId)
             ->withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_published', true)])
             ->orderBy('name')
-            ->get(['id', 'name', 'parent_id']);
+            ->get(['id', 'name', 'slug', 'parent_id']);
 
         return response()->json(['data' => $categories]);
     }
@@ -174,7 +219,7 @@ class StorefrontController extends Controller
             ->where('team_id', $teamId)
             ->withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_published', true)])
             ->orderBy('name')
-            ->get(['id', 'name', 'logo']);
+            ->get(['id', 'name', 'slug', 'logo']);
 
         return response()->json(['data' => $brands]);
     }

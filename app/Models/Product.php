@@ -159,6 +159,11 @@ class Product extends Model
         return $this->belongsTo(Brand::class);
     }
 
+    public function salesOrderItems(): HasMany
+    {
+        return $this->hasMany(SalesOrderItem::class);
+    }
+
     public function variants(): HasMany
     {
         return $this->hasMany(ProductVariant::class);

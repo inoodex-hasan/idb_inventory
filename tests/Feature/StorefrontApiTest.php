@@ -78,22 +78,22 @@ class StorefrontApiTest extends TestCase
     {
         $data = $this->seedStorefront();
 
-        $this->getJson('/api/store/products')
+        $this->getJson('/api/v1/store/products')
             ->assertOk()
             ->assertJsonPath('data.0.slug', 'emeet-pixy-ptz')
             ->assertJsonPath('data.0.stock', 5);
 
-        $this->getJson('/api/store/products/emeet-pixy-ptz')
+        $this->getJson('/api/v1/store/products/emeet-pixy-ptz')
             ->assertOk()
             ->assertJsonPath('name', 'EMEET Pixy PTZ')
             ->assertJsonPath('offer_percent', 10)
             ->assertJsonPath('specifications.0.label', 'Resolution');
 
-        $this->getJson('/api/store/categories')
+        $this->getJson('/api/v1/store/categories')
             ->assertOk()
             ->assertJsonPath('data.0.name', 'Webcams');
 
-        $this->getJson('/api/store/brands')
+        $this->getJson('/api/v1/store/brands')
             ->assertOk()
             ->assertJsonPath('data.0.name', 'EMEET');
     }
@@ -102,7 +102,7 @@ class StorefrontApiTest extends TestCase
     {
         $data = $this->seedStorefront();
 
-        $response = $this->postJson('/api/store/orders', [
+        $response = $this->postJson('/api/v1/store/orders', [
             'customer_name' => 'Test Buyer',
             'customer_phone' => '01700000000',
             'customer_email' => 'buyer@example.com',
@@ -122,21 +122,49 @@ class StorefrontApiTest extends TestCase
 
         $response->assertCreated()
             ->assertJsonPath('payment_gateway', 'cod')
-            ->assertJsonPath('total_amount', 27000); // 15000 * 0.9 * 2
+            ->assertJsonPath('subtotal', 27000) // 15000 * 0.9 * 2
+            ->assertJsonPath('shipping_cost', 60)
+            ->assertJsonPath('total_amount', 27060);
 
         $trackingCode = $response->json('order_tracking_code');
+        $orderNumber = $response->json('order_number');
 
-        $this->getJson("/api/store/orders/track/{$trackingCode}")
+        $this->getJson("/api/v1/store/orders/track/{$trackingCode}")
             ->assertOk()
             ->assertJsonPath('status', 'pending')
             ->assertJsonPath('order_tracking_code', $trackingCode);
+
+        $this->postJson('/api/v1/store/orders/track', [
+            'order_number' => $orderNumber,
+            'contact' => '01700000000',
+        ])
+            ->assertOk()
+            ->assertJsonPath('order_number', $orderNumber);
+
+        $this->postJson('/api/v1/store/orders/track', [
+            'order_number' => $orderNumber,
+            'contact' => '01999999999',
+        ])->assertNotFound();
+
+        $this->getJson('/api/v1/store/settings')
+            ->assertOk()
+            ->assertJsonStructure([
+                'store_name',
+                'currency_code',
+                'currency_symbol',
+                'cod_enabled',
+                'shipping_inside',
+                'shipping_outside',
+                'announcement',
+                'checkout_guard_enabled',
+            ]);
     }
 
     public function test_customer_can_register_login_and_fetch_orders(): void
     {
         $this->seedStorefront();
 
-        $reg = $this->postJson('/api/store/auth/register', [
+        $reg = $this->postJson('/api/v1/store/auth/register', [
             'name' => 'Store Customer',
             'email' => 'customer@utshop.test',
             'phone' => '01800000000',
@@ -148,7 +176,7 @@ class StorefrontApiTest extends TestCase
         $token = $reg->json('token');
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson('/api/store/account/orders')
+            ->getJson('/api/v1/store/account/orders')
             ->assertOk();
     }
 }
