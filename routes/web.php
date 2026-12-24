@@ -282,8 +282,10 @@ Route::middleware([
 
     Route::get('/ecommerce/marketing', [EcommerceMarketingController::class, 'index'])->name('ecommerce.marketing.index');
     Route::post('/ecommerce/marketing/banners', [EcommerceMarketingController::class, 'storeBanner'])->name('ecommerce.marketing.banners.store');
+    Route::post('/ecommerce/marketing/banners/{banner}', [EcommerceMarketingController::class, 'updateBanner'])->name('ecommerce.marketing.banners.update');
     Route::delete('/ecommerce/marketing/banners/{banner}', [EcommerceMarketingController::class, 'destroyBanner'])->name('ecommerce.marketing.banners.destroy');
     Route::post('/ecommerce/marketing/coupons', [EcommerceMarketingController::class, 'storeCoupon'])->name('ecommerce.marketing.coupons.store');
+    Route::put('/ecommerce/marketing/coupons/{coupon}', [EcommerceMarketingController::class, 'updateCoupon'])->name('ecommerce.marketing.coupons.update');
     Route::delete('/ecommerce/marketing/coupons/{coupon}', [EcommerceMarketingController::class, 'destroyCoupon'])->name('ecommerce.marketing.coupons.destroy');
     Route::post('/ecommerce/marketing/pages', [EcommerceMarketingController::class, 'updatePages'])->name('ecommerce.marketing.pages.update');
 

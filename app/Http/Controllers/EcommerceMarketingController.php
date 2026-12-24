@@ -56,19 +56,67 @@ class EcommerceMarketingController extends Controller
         $validated = $request->validate([
             'title' => 'required|string|max:255',
             'subtitle' => 'nullable|string|max:255',
-            'image' => 'required|string|max:1000',
+            'image' => 'nullable|string|max:1000|required_without:image_file',
+            'image_file' => 'nullable|image|max:5120|required_without:image',
             'link_url' => 'nullable|string|max:1000',
             'position' => 'required|in:hero,promo,category',
             'sort_order' => 'nullable|integer|min:0',
         ]);
 
-        StorefrontBanner::create(array_merge($validated, [
-            'team_id' => Auth::user()->current_team_id,
+        $teamId = Auth::user()->current_team_id;
+        $imagePath = $request->hasFile('image_file')
+            ? app(\App\Services\ImageService::class)->storeAsWebp($request->file('image_file'), "banners/{$teamId}")
+            : $validated['image'];
+
+        StorefrontBanner::create([
+            'team_id' => $teamId,
+            'title' => $validated['title'],
+            'subtitle' => $validated['subtitle'] ?? null,
+            'image' => $imagePath,
+            'link_url' => $validated['link_url'] ?? null,
+            'position' => $validated['position'],
             'sort_order' => $validated['sort_order'] ?? 0,
             'is_active' => true,
-        ]));
+        ]);
 
         return back()->with('success', 'Banner added.');
+    }
+
+    public function updateBanner(Request $request, StorefrontBanner $banner)
+    {
+        $this->authorizeAdmin();
+        abort_if($banner->team_id !== Auth::user()->current_team_id, 403);
+
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'subtitle' => 'nullable|string|max:255',
+            'image' => 'nullable|string|max:1000',
+            'image_file' => 'nullable|image|max:5120',
+            'link_url' => 'nullable|string|max:1000',
+            'position' => 'required|in:hero,promo,category',
+            'sort_order' => 'nullable|integer|min:0',
+            'is_active' => 'nullable|boolean',
+        ]);
+
+        $teamId = Auth::user()->current_team_id;
+        $updates = [
+            'title' => $validated['title'],
+            'subtitle' => $validated['subtitle'] ?? null,
+            'link_url' => $validated['link_url'] ?? null,
+            'position' => $validated['position'],
+            'sort_order' => $validated['sort_order'] ?? 0,
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $banner->is_active,
+        ];
+
+        if ($request->hasFile('image_file')) {
+            $updates['image'] = app(\App\Services\ImageService::class)->storeAsWebp($request->file('image_file'), "banners/{$teamId}");
+        } elseif (!empty($validated['image'])) {
+            $updates['image'] = $validated['image'];
+        }
+
+        $banner->update($updates);
+
+        return back()->with('success', 'Banner updated.');
     }
 
     public function destroyBanner(StorefrontBanner $banner)
@@ -104,6 +152,34 @@ class EcommerceMarketingController extends Controller
         ]);
 
         return back()->with('success', 'Coupon created.');
+    }
+
+    public function updateCoupon(Request $request, Coupon $coupon)
+    {
+        $this->authorizeAdmin();
+        abort_if($coupon->team_id !== Auth::user()->current_team_id, 403);
+
+        $validated = $request->validate([
+            'code' => 'required|string|max:50',
+            'type' => 'required|in:percent,fixed',
+            'value' => 'required|numeric|min:0.01',
+            'min_order_amount' => 'nullable|numeric|min:0',
+            'max_uses' => 'nullable|integer|min:1',
+            'expires_at' => 'nullable|date',
+            'is_active' => 'nullable|boolean',
+        ]);
+
+        $coupon->update([
+            'code' => strtoupper(trim($validated['code'])),
+            'type' => $validated['type'],
+            'value' => $validated['value'],
+            'min_order_amount' => $validated['min_order_amount'] ?? 0,
+            'max_uses' => $validated['max_uses'] ?? null,
+            'expires_at' => $validated['expires_at'] ?? null,
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $coupon->is_active,
+        ]);
+
+        return back()->with('success', 'Coupon updated.');
     }
 
     public function destroyCoupon(Coupon $coupon)

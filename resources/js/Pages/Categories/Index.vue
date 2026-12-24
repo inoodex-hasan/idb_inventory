@@ -246,8 +246,9 @@ const availableParentOptions = computed(() => {
                             <tr v-for="cat in (categories?.data || [])" :key="cat.id" class="hover:bg-slate-50/70 transition-colors">
                                 <td class="py-3.5 px-4 whitespace-nowrap">
                                     <div class="flex items-center gap-2.5">
-                                        <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-xs shrink-0">
-                                            {{ cat.name.substring(0, 1).toUpperCase() }}
+                                        <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border border-slate-200/70">
+                                            <img v-if="cat.image_url" :src="cat.image_url" :alt="cat.name" class="w-full h-full object-cover" />
+                                            <span v-else>{{ cat.name.substring(0, 1).toUpperCase() }}</span>
                                         </div>
                                         <div>
                                             <span class="font-bold text-slate-900 text-sm block max-w-[180px] lg:max-w-[240px] truncate" :title="cat.name">{{ cat.name }}</span>

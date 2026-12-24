@@ -2,6 +2,8 @@
 import { ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import ActionDropdown from '@/Components/ActionDropdown.vue';
+import Modal from '@/Components/Modal.vue';
 
 const props = defineProps({
     banners: Array,
@@ -38,10 +40,27 @@ const bannerForm = useForm({
     title: '',
     subtitle: '',
     image: '',
+    image_file: null,
     link_url: '',
     position: 'hero',
     sort_order: 0,
 });
+
+const bannerPreview = ref(null);
+
+const handleBannerImage = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    bannerForm.image_file = file;
+    bannerForm.image = '';
+    bannerPreview.value = URL.createObjectURL(file);
+    e.target.value = '';
+};
+
+const removeBannerImage = () => {
+    bannerForm.image_file = null;
+    bannerPreview.value = null;
+};
 
 const couponForm = useForm({
     code: '',
@@ -52,20 +71,84 @@ const couponForm = useForm({
     expires_at: '',
 });
 
+const editingBannerId = ref(null);
+const editingCouponId = ref(null);
+const isBannerModalOpen = ref(false);
+const isCouponModalOpen = ref(false);
+
+const openAddBanner = () => {
+    cancelEditBanner();
+    isBannerModalOpen.value = true;
+};
+
+const startEditBanner = (b) => {
+    editingBannerId.value = b.id;
+    bannerForm.title = b.title || '';
+    bannerForm.subtitle = b.subtitle || '';
+    bannerForm.image = b.image || '';
+    bannerForm.image_file = null;
+    bannerForm.link_url = b.link_url || '';
+    bannerForm.position = b.position || 'hero';
+    bannerForm.sort_order = b.sort_order ?? 0;
+    bannerPreview.value = b.image
+        ? (b.image.startsWith('http') || b.image.startsWith('/') ? b.image : `/storage/${b.image}`)
+        : null;
+    isBannerModalOpen.value = true;
+};
+
+const cancelEditBanner = () => {
+    editingBannerId.value = null;
+    isBannerModalOpen.value = false;
+    bannerForm.reset();
+    bannerPreview.value = null;
+};
+
 const submitBanner = () => {
-    bannerForm.post(route('ecommerce.marketing.banners.store'), {
+    const url = editingBannerId.value
+        ? route('ecommerce.marketing.banners.update', editingBannerId.value)
+        : route('ecommerce.marketing.banners.store');
+    bannerForm.post(url, {
         preserveScroll: true,
-        onSuccess: () => bannerForm.reset(),
+        onSuccess: () => cancelEditBanner(),
     });
 };
 
 const deleteBanner = (id) => router.delete(route('ecommerce.marketing.banners.destroy', id), { preserveScroll: true });
 
+const openAddCoupon = () => {
+    cancelEditCoupon();
+    isCouponModalOpen.value = true;
+};
+
+const startEditCoupon = (c) => {
+    editingCouponId.value = c.id;
+    couponForm.code = c.code || '';
+    couponForm.type = c.type || 'percent';
+    couponForm.value = c.value ?? '';
+    couponForm.min_order_amount = c.min_order_amount ?? 0;
+    couponForm.max_uses = c.max_uses ?? '';
+    couponForm.expires_at = c.expires_at ? String(c.expires_at).slice(0, 10) : '';
+    isCouponModalOpen.value = true;
+};
+
+const cancelEditCoupon = () => {
+    editingCouponId.value = null;
+    isCouponModalOpen.value = false;
+    couponForm.reset();
+};
+
 const submitCoupon = () => {
-    couponForm.post(route('ecommerce.marketing.coupons.store'), {
-        preserveScroll: true,
-        onSuccess: () => couponForm.reset(),
-    });
+    if (editingCouponId.value) {
+        couponForm.put(route('ecommerce.marketing.coupons.update', editingCouponId.value), {
+            preserveScroll: true,
+            onSuccess: () => cancelEditCoupon(),
+        });
+    } else {
+        couponForm.post(route('ecommerce.marketing.coupons.store'), {
+            preserveScroll: true,
+            onSuccess: () => cancelEditCoupon(),
+        });
+    }
 };
 
 const deleteCoupon = (id) => router.delete(route('ecommerce.marketing.coupons.destroy', id), { preserveScroll: true });
@@ -87,19 +170,48 @@ const deleteCoupon = (id) => router.delete(route('ecommerce.marketing.coupons.de
             </div>
 
             <!-- Banners Tab -->
-            <div v-if="activeTab === 'banners'" class="space-y-6">
-                <form @submit.prevent="submitBanner" class="bg-white rounded-xl border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <input v-model="bannerForm.title" type="text" placeholder="Banner Title *" required class="rounded-lg border-slate-300 text-sm" />
-                    <input v-model="bannerForm.subtitle" type="text" placeholder="Subtitle" class="rounded-lg border-slate-300 text-sm" />
-                    <input v-model="bannerForm.image" type="text" placeholder="Image URL *" required class="rounded-lg border-slate-300 text-sm" />
-                    <input v-model="bannerForm.link_url" type="text" placeholder="Link URL (optional)" class="rounded-lg border-slate-300 text-sm" />
-                    <select v-model="bannerForm.position" class="rounded-lg border-slate-300 text-sm">
-                        <option value="hero">Hero</option>
-                        <option value="promo">Promo</option>
-                        <option value="category">Category</option>
-                    </select>
-                    <button type="submit" :disabled="bannerForm.processing" class="rounded-lg bg-indigo-600 text-white text-xs font-bold px-4 py-2 hover:bg-indigo-700">Add Banner</button>
-                </form>
+            <div v-if="activeTab === 'banners'" class="space-y-4">
+                <div class="flex justify-end">
+                    <button type="button" @click="openAddBanner" class="rounded-xl bg-indigo-600 text-white text-xs font-bold px-4 py-2 hover:bg-indigo-700">+ Add Banner</button>
+                </div>
+
+                <Modal :show="isBannerModalOpen" @close="cancelEditBanner" max-width="2xl">
+                    <form @submit.prevent="submitBanner" class="p-6 space-y-4">
+                        <h2 class="text-base font-extrabold text-slate-900">{{ editingBannerId ? 'Edit Banner' : 'Add Banner' }}</h2>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <input v-model="bannerForm.title" type="text" placeholder="Banner Title *" required class="rounded-lg border-slate-300 text-sm" />
+                            <input v-model="bannerForm.subtitle" type="text" placeholder="Subtitle" class="rounded-lg border-slate-300 text-sm" />
+                            <input v-model="bannerForm.link_url" type="text" placeholder="Link URL (optional)" class="rounded-lg border-slate-300 text-sm" />
+                            <select v-model="bannerForm.position" class="rounded-lg border-slate-300 text-sm">
+                                <option value="hero">Hero</option>
+                                <option value="promo">Promo</option>
+                                <option value="category">Category</option>
+                            </select>
+                            <input v-model="bannerForm.sort_order" type="number" min="0" placeholder="Sort Order" class="rounded-lg border-slate-300 text-sm" />
+                            <input v-model="bannerForm.image" type="text" placeholder="Or paste Image URL" :disabled="Boolean(bannerForm.image_file)" class="rounded-lg border-slate-300 text-sm disabled:bg-slate-100" />
+                        </div>
+                        <div class="flex items-center gap-3 pt-1">
+                            <div class="w-24 h-12 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                                <img v-if="bannerPreview" :src="bannerPreview" alt="Preview" class="w-full h-full object-cover" />
+                                <span v-else class="text-[10px] text-slate-400">No img</span>
+                            </div>
+                            <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-xs font-semibold text-slate-700 border border-slate-200">
+                                <span>Upload Image (WebP)</span>
+                                <input type="file" accept="image/*" class="hidden" @change="handleBannerImage" />
+                            </label>
+                            <button v-if="bannerPreview" type="button" @click="removeBannerImage" class="px-2.5 py-1.5 rounded-lg border border-rose-200 text-xs font-semibold text-rose-600 hover:bg-rose-50">
+                                Remove
+                            </button>
+                            <span v-if="bannerForm.errors.image_file || bannerForm.errors.image" class="text-[11px] text-rose-600">
+                                {{ bannerForm.errors.image_file || bannerForm.errors.image }}
+                            </span>
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" @click="cancelEditBanner" class="rounded-lg border border-slate-300 text-slate-600 text-xs font-bold px-4 py-2 hover:bg-slate-50">Cancel</button>
+                            <button type="submit" :disabled="bannerForm.processing" class="rounded-lg bg-indigo-600 text-white text-xs font-bold px-5 py-2 hover:bg-indigo-700">{{ editingBannerId ? 'Update Banner' : 'Add Banner' }}</button>
+                        </div>
+                    </form>
+                </Modal>
 
                 <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
                     <table class="min-w-full divide-y divide-slate-200 text-sm">
@@ -115,9 +227,24 @@ const deleteCoupon = (id) => router.delete(route('ecommerce.marketing.coupons.de
                             <tr v-for="b in banners" :key="b.id">
                                 <td class="px-4 py-3 font-semibold">{{ b.title }}</td>
                                 <td class="px-4 py-3 uppercase text-xs font-bold text-slate-500">{{ b.position }}</td>
-                                <td class="px-4 py-3 text-xs font-mono text-slate-500 truncate max-w-xs">{{ b.image }}</td>
+                                <td class="px-4 py-3">
+                                    <img
+                                        :src="b.image?.startsWith('http') || b.image?.startsWith('/') ? b.image : `/storage/${b.image}`"
+                                        :alt="b.title"
+                                        class="w-20 h-10 object-cover rounded-lg border border-slate-200 bg-slate-50"
+                                    />
+                                </td>
                                 <td class="px-4 py-3 text-right">
-                                    <button @click="deleteBanner(b.id)" class="text-xs font-bold text-rose-600 hover:underline">Delete</button>
+                                    <ActionDropdown>
+                                        <div class="p-1 space-y-0.5 text-left">
+                                            <button type="button" @click="startEditBanner(b)" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg">
+                                                <span>Edit Banner</span>
+                                            </button>
+                                            <button type="button" @click="deleteBanner(b.id)" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg">
+                                                <span>Delete Banner</span>
+                                            </button>
+                                        </div>
+                                    </ActionDropdown>
                                 </td>
                             </tr>
                             <tr v-if="!banners.length"><td colspan="4" class="px-4 py-6 text-center text-slate-400">No banners yet.</td></tr>
@@ -127,18 +254,31 @@ const deleteCoupon = (id) => router.delete(route('ecommerce.marketing.coupons.de
             </div>
 
             <!-- Coupons Tab -->
-            <div v-if="activeTab === 'coupons'" class="space-y-6">
-                <form @submit.prevent="submitCoupon" class="bg-white rounded-xl border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <input v-model="couponForm.code" type="text" placeholder="Code (e.g. SAVE10) *" required class="rounded-lg border-slate-300 text-sm uppercase" />
-                    <select v-model="couponForm.type" class="rounded-lg border-slate-300 text-sm">
-                        <option value="percent">Percent (%)</option>
-                        <option value="fixed">Fixed Amount</option>
-                    </select>
-                    <input v-model="couponForm.value" type="number" step="0.01" placeholder="Value *" required class="rounded-lg border-slate-300 text-sm" />
-                    <input v-model="couponForm.min_order_amount" type="number" step="0.01" placeholder="Min Order Amount" class="rounded-lg border-slate-300 text-sm" />
-                    <input v-model="couponForm.max_uses" type="number" placeholder="Max Uses (optional)" class="rounded-lg border-slate-300 text-sm" />
-                    <button type="submit" :disabled="couponForm.processing" class="rounded-lg bg-indigo-600 text-white text-xs font-bold px-4 py-2 hover:bg-indigo-700">Create Coupon</button>
-                </form>
+            <div v-if="activeTab === 'coupons'" class="space-y-4">
+                <div class="flex justify-end">
+                    <button type="button" @click="openAddCoupon" class="rounded-xl bg-indigo-600 text-white text-xs font-bold px-4 py-2 hover:bg-indigo-700">+ Create Coupon</button>
+                </div>
+
+                <Modal :show="isCouponModalOpen" @close="cancelEditCoupon" max-width="xl">
+                    <form @submit.prevent="submitCoupon" class="p-6 space-y-4">
+                        <h2 class="text-base font-extrabold text-slate-900">{{ editingCouponId ? 'Edit Coupon' : 'Create Coupon' }}</h2>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <input v-model="couponForm.code" type="text" placeholder="Code (e.g. SAVE10) *" required class="rounded-lg border-slate-300 text-sm uppercase" />
+                            <select v-model="couponForm.type" class="rounded-lg border-slate-300 text-sm">
+                                <option value="percent">Percent (%)</option>
+                                <option value="fixed">Fixed Amount</option>
+                            </select>
+                            <input v-model="couponForm.value" type="number" step="0.01" placeholder="Value *" required class="rounded-lg border-slate-300 text-sm" />
+                            <input v-model="couponForm.min_order_amount" type="number" step="0.01" placeholder="Min Order Amount" class="rounded-lg border-slate-300 text-sm" />
+                            <input v-model="couponForm.max_uses" type="number" placeholder="Max Uses (optional)" class="rounded-lg border-slate-300 text-sm" />
+                            <input v-model="couponForm.expires_at" type="date" class="rounded-lg border-slate-300 text-sm" />
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" @click="cancelEditCoupon" class="rounded-lg border border-slate-300 text-slate-600 text-xs font-bold px-4 py-2 hover:bg-slate-50">Cancel</button>
+                            <button type="submit" :disabled="couponForm.processing" class="rounded-lg bg-indigo-600 text-white text-xs font-bold px-4 py-2 hover:bg-indigo-700">{{ editingCouponId ? 'Update Coupon' : 'Create Coupon' }}</button>
+                        </div>
+                    </form>
+                </Modal>
 
                 <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
                     <table class="min-w-full divide-y divide-slate-200 text-sm">
@@ -158,7 +298,16 @@ const deleteCoupon = (id) => router.delete(route('ecommerce.marketing.coupons.de
                                 <td class="px-4 py-3">{{ c.min_order_amount }}</td>
                                 <td class="px-4 py-3">{{ c.used_count }} / {{ c.max_uses ?? '∞' }}</td>
                                 <td class="px-4 py-3 text-right">
-                                    <button @click="deleteCoupon(c.id)" class="text-xs font-bold text-rose-600 hover:underline">Delete</button>
+                                    <ActionDropdown>
+                                        <div class="p-1 space-y-0.5 text-left">
+                                            <button type="button" @click="startEditCoupon(c)" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg">
+                                                <span>Edit Coupon</span>
+                                            </button>
+                                            <button type="button" @click="deleteCoupon(c.id)" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg">
+                                                <span>Delete Coupon</span>
+                                            </button>
+                                        </div>
+                                    </ActionDropdown>
                                 </td>
                             </tr>
                             <tr v-if="!coupons.length"><td colspan="5" class="px-4 py-6 text-center text-slate-400">No coupons yet.</td></tr>

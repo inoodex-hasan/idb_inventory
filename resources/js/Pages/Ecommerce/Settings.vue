@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import ActionDropdown from '@/Components/ActionDropdown.vue';
 import { Phone, MessageCircle, Trash2, ShieldBan } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -285,9 +286,17 @@ const removeIncomplete = (item) => {
                                     </button>
                                 </td>
                                 <td class="px-4 py-3 text-right">
-                                    <button type="button" class="p-1.5 text-rose-600 hover:text-rose-700" @click="removeBlock(item)">
-                                        <Trash2 class="w-4 h-4" />
-                                    </button>
+                                    <ActionDropdown>
+                                        <div class="p-1 space-y-0.5 text-left">
+                                            <button type="button" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg" @click="toggleBlock(item)">
+                                                <span>{{ item.is_active ? 'Deactivate' : 'Activate' }}</span>
+                                            </button>
+                                            <button type="button" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg" @click="removeBlock(item)">
+                                                <Trash2 class="w-3.5 h-3.5" />
+                                                <span>Remove</span>
+                                            </button>
+                                        </div>
+                                    </ActionDropdown>
                                 </td>
                             </tr>
                             <tr v-if="!blocked?.length">
@@ -324,17 +333,22 @@ const removeIncomplete = (item) => {
                                 </select>
                             </td>
                             <td class="px-4 py-3 text-right">
-                                <div class="inline-flex items-center gap-2">
-                                    <a v-if="item.customer_phone" :href="`tel:${item.customer_phone}`" class="p-1.5 text-slate-600 hover:text-indigo-600" title="Call">
-                                        <Phone class="w-4 h-4" />
-                                    </a>
-                                    <a v-if="item.customer_phone" :href="`https://wa.me/${item.customer_phone.replace(/[^0-9]/g, '')}`" target="_blank" class="p-1.5 text-emerald-600 hover:text-emerald-700" title="WhatsApp">
-                                        <MessageCircle class="w-4 h-4" />
-                                    </a>
-                                    <button type="button" class="p-1.5 text-rose-600 hover:text-rose-700" title="Delete" @click="removeIncomplete(item)">
-                                        <Trash2 class="w-4 h-4" />
-                                    </button>
-                                </div>
+                                <ActionDropdown>
+                                    <div class="p-1 space-y-0.5 text-left">
+                                        <a v-if="item.customer_phone" :href="`tel:${item.customer_phone}`" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg">
+                                            <Phone class="w-3.5 h-3.5 text-slate-400" />
+                                            <span>Call</span>
+                                        </a>
+                                        <a v-if="item.customer_phone" :href="`https://wa.me/${item.customer_phone.replace(/[^0-9]/g, '')}`" target="_blank" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50 rounded-lg">
+                                            <MessageCircle class="w-3.5 h-3.5 text-emerald-500" />
+                                            <span>WhatsApp</span>
+                                        </a>
+                                        <button type="button" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg" @click="removeIncomplete(item)">
+                                            <Trash2 class="w-3.5 h-3.5 text-rose-400" />
+                                            <span>Delete</span>
+                                        </button>
+                                    </div>
+                                </ActionDropdown>
                             </td>
                         </tr>
                         <tr v-if="!incompleteCheckouts?.length">

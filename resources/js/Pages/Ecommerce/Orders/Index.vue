@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import ActionDropdown from '@/Components/ActionDropdown.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import CurrencyDisplay from '@/Components/CurrencyDisplay.vue';
 
@@ -156,13 +157,29 @@ const checkFraud = async (order) => {
                                     <button @click="sendToCourier(order.id)" class="px-2 py-1 rounded-lg bg-slate-800 text-white text-[11px] font-bold hover:bg-slate-900">Send</button>
                                 </div>
                             </td>
-                            <td class="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
-                                <a v-if="order.customer?.phone" :href="`tel:${order.customer.phone}`" class="inline-block px-2 py-1 rounded-lg border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50" title="Call">Call</a>
-                                <a v-if="order.customer?.phone" :href="`https://wa.me/${order.customer.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Order ' + order.order_number)}`" target="_blank" class="inline-block px-2 py-1 rounded-lg border border-emerald-200 text-emerald-700 text-xs font-bold hover:bg-emerald-50" title="WhatsApp">WA</a>
-                                <button @click="() => { const n = prompt('Order Note:', order.notes || ''); if (n !== null) router.post(route('ecommerce.orders.note', order.id), { notes: n }, { preserveScroll: true }); }" class="px-2 py-1 rounded-lg border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50">Note</button>
-                                <button v-if="order.status === 'draft'" @click="confirmOrder(order.id)" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold">Confirm</button>
-                                <button v-if="order.status === 'confirmed'" @click="dispatchOrder(order.id)" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">Dispatch</button>
-                                <button v-if="['draft', 'confirmed'].includes(order.status)" @click="cancelOrder(order.id)" class="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 text-xs font-bold">Cancel</button>
+                            <td class="px-4 py-3 text-right whitespace-nowrap">
+                                <ActionDropdown>
+                                    <div class="p-1 space-y-0.5 text-left">
+                                        <a v-if="order.customer?.phone" :href="`tel:${order.customer.phone}`" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg">
+                                            <span>Call Customer</span>
+                                        </a>
+                                        <a v-if="order.customer?.phone" :href="`https://wa.me/${order.customer.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Order ' + order.order_number)}`" target="_blank" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50 rounded-lg">
+                                            <span>WhatsApp</span>
+                                        </a>
+                                        <button type="button" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg" @click="() => { const n = prompt('Order Note:', order.notes || ''); if (n !== null) router.post(route('ecommerce.orders.note', order.id), { notes: n }, { preserveScroll: true }); }">
+                                            <span>Edit Note</span>
+                                        </button>
+                                        <button v-if="order.status === 'draft'" type="button" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-indigo-700 hover:bg-indigo-50 rounded-lg" @click="confirmOrder(order.id)">
+                                            <span>Confirm Order</span>
+                                        </button>
+                                        <button v-if="order.status === 'confirmed'" type="button" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50 rounded-lg" @click="dispatchOrder(order.id)">
+                                            <span>Dispatch Order</span>
+                                        </button>
+                                        <button v-if="['draft', 'confirmed'].includes(order.status)" type="button" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg" @click="cancelOrder(order.id)">
+                                            <span>Cancel Order</span>
+                                        </button>
+                                    </div>
+                                </ActionDropdown>
                             </td>
                         </tr>
                         <tr v-if="!orders.data?.length">

@@ -224,8 +224,9 @@ function executeDeleteBrand() {
                             <tr v-for="b in (brands?.data || [])" :key="b.id" class="hover:bg-slate-50/70 transition-colors">
                                 <td class="py-3.5 px-4 whitespace-nowrap">
                                     <div class="flex items-center gap-3">
-                                        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-slate-800 to-slate-700 text-white flex items-center justify-center font-black text-xs shrink-0 shadow-sm">
-                                            {{ b.name.substring(0, 2).toUpperCase() }}
+                                        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-slate-800 to-slate-700 text-white flex items-center justify-center font-black text-xs shrink-0 shadow-sm overflow-hidden border border-slate-200/70">
+                                            <img v-if="b.image_url" :src="b.image_url" :alt="b.name" class="w-full h-full object-cover bg-white" />
+                                            <span v-else>{{ b.name.substring(0, 2).toUpperCase() }}</span>
                                         </div>
                                         <div>
                                             <span class="font-bold text-slate-900 text-sm block max-w-[180px] lg:max-w-[240px] truncate" :title="b.name">{{ b.name }}</span>
