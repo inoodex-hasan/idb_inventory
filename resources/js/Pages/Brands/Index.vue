@@ -22,7 +22,26 @@ const isDeleting = ref(false);
 const form = useForm({
     name: '',
     description: '',
+    image: null,
+    remove_image: false,
 });
+
+const imagePreview = ref(null);
+
+function handleImageChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    form.image = file;
+    form.remove_image = false;
+    imagePreview.value = URL.createObjectURL(file);
+    e.target.value = '';
+}
+
+function removeImage() {
+    form.image = null;
+    form.remove_image = true;
+    imagePreview.value = null;
+}
 
 function handleSearch() {
     router.get(route('brands.index'), {
@@ -50,31 +69,37 @@ function openEditModal(brand) {
     form.clearErrors();
     form.name = brand.name;
     form.description = brand.description || '';
+    form.image = null;
+    form.remove_image = false;
+    imagePreview.value = brand.image_url || null;
     isModalOpen.value = true;
 }
 
 function closeModal() {
     isModalOpen.value = false;
     editingBrand.value = null;
+    imagePreview.value = null;
     form.reset();
     form.clearErrors();
 }
 
 function submitForm() {
     if (editingBrand.value) {
-        form.put(route('brands.update', editingBrand.value.id), {
-            preserveScroll: true,
-            onSuccess: () => {
-                closeModal();
-            },
-        });
+        form.transform((data) => ({ ...data, _method: 'PUT' }))
+            .post(route('brands.update', editingBrand.value.id), {
+                preserveScroll: true,
+                onSuccess: () => {
+                    closeModal();
+                },
+            });
     } else {
-        form.post(route('brands.store'), {
-            preserveScroll: true,
-            onSuccess: () => {
-                closeModal();
-            },
-        });
+        form.transform((data) => data)
+            .post(route('brands.store'), {
+                preserveScroll: true,
+                onSuccess: () => {
+                    closeModal();
+                },
+            });
     }
 }
 
@@ -340,6 +365,28 @@ function executeDeleteBrand() {
                         <span v-if="form.errors.description" class="text-[11px] text-rose-500 font-medium mt-1 block">
                             {{ form.errors.description }}
                         </span>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">
+                            Brand Image (Optional)
+                        </label>
+                        <div class="flex items-center gap-3">
+                            <div class="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                                <img v-if="imagePreview" :src="imagePreview" alt="" class="w-full h-full object-cover" />
+                                <span v-else class="text-[10px] text-slate-400">No img</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 text-xs font-semibold text-slate-700 border border-slate-200">
+                                    <span>Choose Image</span>
+                                    <input type="file" accept="image/*" class="hidden" @change="handleImageChange" />
+                                </label>
+                                <button v-if="imagePreview" type="button" @click="removeImage" class="px-2.5 py-1.5 rounded-xl border border-rose-200 text-xs font-semibold text-rose-600 hover:bg-rose-50">
+                                    Remove
+                                </button>
+                            </div>
+                        </div>
+                        <span v-if="form.errors.image" class="text-[11px] text-rose-500 font-medium mt-1 block">{{ form.errors.image }}</span>
                     </div>
 
                     <div class="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">

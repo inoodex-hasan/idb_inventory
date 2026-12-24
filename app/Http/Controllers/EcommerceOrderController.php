@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\SalesOrder;
 use App\Services\CourierService;
+use App\Services\FraudCheckService;
 use App\Services\SalesOrderService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -89,6 +90,18 @@ class EcommerceOrderController extends Controller
                 'search' => $search,
             ],
         ]);
+    }
+
+    public function fraudCheck(SalesOrder $order, FraudCheckService $service)
+    {
+        $user = Auth::user();
+        abort_unless($user->ownsTeam($user->currentTeam) || $user->hasRole(['owner', 'admin']) || $user->can('manage-orders'), 403);
+        abort_if($order->team_id !== $user->current_team_id, 403);
+
+        $order->loadMissing('customer:id,phone');
+        $phone = (string) ($order->customer?->phone ?? '');
+
+        return response()->json($service->check($phone));
     }
 
     public function updateNote(Request $request, SalesOrder $order)

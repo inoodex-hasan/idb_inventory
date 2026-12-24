@@ -17,6 +17,7 @@ const tabs = [
     { id: 'general', label: 'General & Shipping' },
     { id: 'payments', label: 'Payments' },
     { id: 'couriers', label: 'Couriers' },
+    { id: 'fraud', label: 'Fraud Check' },
     { id: 'guard', label: 'Checkout Guard' },
     { id: 'blocked', label: `Blocked Customers (${props.blocked?.length || 0})` },
     { id: 'incomplete', label: `Incomplete Checkouts (${props.incompleteCheckouts?.length || 0})` },
@@ -42,6 +43,8 @@ const form = useForm({
     pathao_password: props.settings?.pathao_password || '',
     pathao_store_id: props.settings?.pathao_store_id || '',
     redx_access_token: props.settings?.redx_access_token || '',
+    fraud_check_api_url: props.settings?.fraud_check_api_url || 'https://bdcourier.com/api/courier-check',
+    fraud_check_api_key: props.settings?.fraud_check_api_key || '',
 });
 
 const blockForm = useForm({
@@ -109,7 +112,7 @@ const removeIncomplete = (item) => {
 
             <!-- Settings Form Tabs -->
             <form
-                v-if="['general', 'payments', 'couriers', 'guard'].includes(activeTab)"
+                v-if="['general', 'payments', 'couriers', 'fraud', 'guard'].includes(activeTab)"
                 @submit.prevent="submit"
                 class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-5"
             >
@@ -199,6 +202,22 @@ const removeIncomplete = (item) => {
                         <div>
                             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">RedX Access Token</label>
                             <input v-model="form.redx_access_token" type="password" class="w-full rounded-xl border-slate-300 text-sm font-mono" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Fraud Check -->
+                <div v-show="activeTab === 'fraud'" class="space-y-4">
+                    <h2 class="text-sm font-extrabold uppercase text-slate-800">BD Courier Fraud Check (.env)</h2>
+                    <p class="text-xs text-slate-500">Checks cross-store parcel delivery/return success rates (Steadfast, Pathao, RedX) from <strong>Online Orders</strong>.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Fraud Check API URL (BDCourier)</label>
+                            <input v-model="form.fraud_check_api_url" type="url" class="w-full rounded-xl border-slate-300 text-sm font-mono" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Fraud Check API Key</label>
+                            <input v-model="form.fraud_check_api_key" type="password" class="w-full rounded-xl border-slate-300 text-sm font-mono" />
                         </div>
                     </div>
                 </div>

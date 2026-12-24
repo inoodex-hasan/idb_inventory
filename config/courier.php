@@ -18,4 +18,10 @@ return [
         'base_url' => env('REDX_BASE_URL', 'https://openapi.redx.com.bd/v1.0.0-beta'),
         'access_token' => env('REDX_ACCESS_TOKEN', ''),
     ],
+    'fraud_check' => [
+        'provider' => env('FRAUD_CHECK_PROVIDER', 'bdcourier'),
+        'api_url' => env('FRAUD_CHECK_API_URL', 'https://bdcourier.com/api/courier-check'),
+        'api_key' => env('FRAUD_CHECK_API_KEY', ''),
+        'cache_minutes' => (int) env('FRAUD_CHECK_CACHE_MINUTES', 60),
+    ],
 ];

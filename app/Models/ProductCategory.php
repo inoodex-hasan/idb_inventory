@@ -19,8 +19,22 @@ class ProductCategory extends Model
         'parent_id',
         'name',
         'slug',
+        'image',
         'description',
     ];
+
+    protected $appends = ['image_url'];
+
+    public function getImageUrlAttribute(): ?string
+    {
+        if (empty($this->image)) {
+            return null;
+        }
+        if (str_starts_with($this->image, 'http://') || str_starts_with($this->image, 'https://')) {
+            return $this->image;
+        }
+        return '/storage/' . ltrim($this->image, '/');
+    }
 
     protected static function boot()
     {

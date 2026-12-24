@@ -3,13 +3,36 @@ import { ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
-defineProps({
+const props = defineProps({
     banners: Array,
     coupons: Array,
     subscribers: Array,
+    pages: Object,
 });
 
 const activeTab = ref('banners');
+
+const pageForm = useForm({
+    store_tagline: props.pages?.store_tagline || '',
+    store_phone: props.pages?.store_phone || '',
+    store_email: props.pages?.store_email || '',
+    store_whatsapp: props.pages?.store_whatsapp || '',
+    store_address: props.pages?.store_address || '',
+    store_hours: props.pages?.store_hours || '',
+    social_facebook: props.pages?.social_facebook || '',
+    social_instagram: props.pages?.social_instagram || '',
+    social_youtube: props.pages?.social_youtube || '',
+    seo_default_title: props.pages?.seo_default_title || '',
+    seo_default_description: props.pages?.seo_default_description || '',
+    page_about: props.pages?.page_about || '',
+    page_privacy_policy: props.pages?.page_privacy_policy || '',
+    page_terms: props.pages?.page_terms || '',
+    page_return_policy: props.pages?.page_return_policy || '',
+});
+
+const submitPages = () => {
+    pageForm.post(route('ecommerce.marketing.pages.update'), { preserveScroll: true });
+};
 
 const bannerForm = useForm({
     title: '',
@@ -60,6 +83,7 @@ const deleteCoupon = (id) => router.delete(route('ecommerce.marketing.coupons.de
                 <button @click="activeTab = 'banners'" class="px-4 py-1.5 rounded-lg text-xs font-bold" :class="activeTab === 'banners' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'">Banners</button>
                 <button @click="activeTab = 'coupons'" class="px-4 py-1.5 rounded-lg text-xs font-bold" :class="activeTab === 'coupons' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'">Coupons</button>
                 <button @click="activeTab = 'subscribers'" class="px-4 py-1.5 rounded-lg text-xs font-bold" :class="activeTab === 'subscribers' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'">Newsletter ({{ subscribers.length }})</button>
+                <button @click="activeTab = 'pages'" class="px-4 py-1.5 rounded-lg text-xs font-bold" :class="activeTab === 'pages' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'">Storefront Pages</button>
             </div>
 
             <!-- Banners Tab -->
@@ -161,6 +185,97 @@ const deleteCoupon = (id) => router.delete(route('ecommerce.marketing.coupons.de
                     </tbody>
                 </table>
             </div>
+
+            <!-- Storefront Pages Tab -->
+            <form v-if="activeTab === 'pages'" @submit.prevent="submitPages" class="bg-white rounded-xl border border-slate-200 p-6 space-y-5">
+                <div>
+                    <h2 class="text-sm font-extrabold uppercase text-slate-800 mb-3">Identity, Contact &amp; Footer</h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Store Tagline</label>
+                            <input v-model="pageForm.store_tagline" type="text" maxlength="255" class="w-full rounded-xl border-slate-300 text-sm" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Support Hours</label>
+                            <input v-model="pageForm.store_hours" type="text" maxlength="255" class="w-full rounded-xl border-slate-300 text-sm" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Phone</label>
+                            <input v-model="pageForm.store_phone" type="text" maxlength="50" class="w-full rounded-xl border-slate-300 text-sm" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">WhatsApp</label>
+                            <input v-model="pageForm.store_whatsapp" type="text" maxlength="50" class="w-full rounded-xl border-slate-300 text-sm" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Contact Email</label>
+                            <input v-model="pageForm.store_email" type="email" maxlength="255" class="w-full rounded-xl border-slate-300 text-sm" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Address</label>
+                            <input v-model="pageForm.store_address" type="text" maxlength="500" class="w-full rounded-xl border-slate-300 text-sm" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="border-t border-slate-200 pt-4">
+                    <h2 class="text-sm font-extrabold uppercase text-slate-800 mb-3">Social Links</h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Facebook URL</label>
+                            <input v-model="pageForm.social_facebook" type="url" class="w-full rounded-xl border-slate-300 text-sm" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Instagram URL</label>
+                            <input v-model="pageForm.social_instagram" type="url" class="w-full rounded-xl border-slate-300 text-sm" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">YouTube URL</label>
+                            <input v-model="pageForm.social_youtube" type="url" class="w-full rounded-xl border-slate-300 text-sm" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="border-t border-slate-200 pt-4">
+                    <h2 class="text-sm font-extrabold uppercase text-slate-800 mb-3">Default SEO</h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Default Meta Title</label>
+                            <input v-model="pageForm.seo_default_title" type="text" maxlength="255" class="w-full rounded-xl border-slate-300 text-sm" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Default Meta Description</label>
+                            <input v-model="pageForm.seo_default_description" type="text" maxlength="500" class="w-full rounded-xl border-slate-300 text-sm" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="border-t border-slate-200 pt-4 space-y-3">
+                    <h2 class="text-sm font-extrabold uppercase text-slate-800">Static Page Content</h2>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">About Us (`about`)</label>
+                        <textarea v-model="pageForm.page_about" rows="3" class="w-full rounded-xl border-slate-300 text-sm"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Privacy Policy (`privacy-policy`)</label>
+                        <textarea v-model="pageForm.page_privacy_policy" rows="3" class="w-full rounded-xl border-slate-300 text-sm"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Terms &amp; Conditions (`terms`)</label>
+                        <textarea v-model="pageForm.page_terms" rows="3" class="w-full rounded-xl border-slate-300 text-sm"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Return &amp; Refund Policy (`return-policy`)</label>
+                        <textarea v-model="pageForm.page_return_policy" rows="3" class="w-full rounded-xl border-slate-300 text-sm"></textarea>
+                    </div>
+                </div>
+
+                <div class="pt-2">
+                    <button type="submit" :disabled="pageForm.processing" class="px-5 py-2.5 bg-indigo-600 text-white text-xs font-bold uppercase rounded-xl hover:bg-indigo-700">
+                        Save Storefront Pages
+                    </button>
+                </div>
+            </form>
         </div>
     </AppLayout>
 </template>

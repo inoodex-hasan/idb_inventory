@@ -79,6 +79,7 @@ class ProductCategoryController extends Controller
             'name' => 'required|string|max:255',
             'parent_id' => ['nullable', Rule::exists('product_categories', 'id')->where('team_id', $teamId)],
             'description' => 'nullable|string|max:500',
+            'image' => 'nullable|image|max:5120',
         ]);
 
         $baseSlug = Str::slug($validated['name']) ?: 'cat-' . Str::random(5);
@@ -88,10 +89,15 @@ class ProductCategoryController extends Controller
             $slug = $baseSlug . '-' . $counter++;
         }
 
+        $imagePath = $request->hasFile('image')
+            ? app(\App\Services\ImageService::class)->storeAsWebp($request->file('image'), "categories/{$teamId}")
+            : null;
+
         $category = ProductCategory::create([
             'team_id' => $teamId,
             'name' => $validated['name'],
             'slug' => $slug,
+            'image' => $imagePath,
             'parent_id' => $validated['parent_id'] ?? null,
             'description' => $validated['description'] ?? null,
         ]);
@@ -118,6 +124,8 @@ class ProductCategoryController extends Controller
                 Rule::exists('product_categories', 'id')->where('team_id', $teamId)->whereNot('id', $category->id),
             ],
             'description' => 'nullable|string|max:500',
+            'image' => 'nullable|image|max:5120',
+            'remove_image' => 'nullable|boolean',
         ]);
 
         if (!empty($validated['parent_id'])) {
@@ -129,11 +137,19 @@ class ProductCategoryController extends Controller
             }
         }
 
-        $category->update([
+        $updates = [
             'name' => $validated['name'],
             'parent_id' => $validated['parent_id'] ?? null,
             'description' => $validated['description'] ?? null,
-        ]);
+        ];
+
+        if ($request->hasFile('image')) {
+            $updates['image'] = app(\App\Services\ImageService::class)->storeAsWebp($request->file('image'), "categories/{$teamId}");
+        } elseif ($request->boolean('remove_image')) {
+            $updates['image'] = null;
+        }
+
+        $category->update($updates);
 
         return redirect()->back()->with('success', "Category '{$category->name}' updated successfully.");
     }

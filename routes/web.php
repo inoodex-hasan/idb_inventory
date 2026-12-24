@@ -270,6 +270,7 @@ Route::middleware([
     Route::post('/ecommerce/orders/{order}/cancel', [EcommerceOrderController::class, 'cancel'])->name('ecommerce.orders.cancel');
     Route::post('/ecommerce/orders/{order}/courier', [EcommerceOrderController::class, 'dispatchCourier'])->name('ecommerce.orders.courier.dispatch');
     Route::get('/ecommerce/orders/{order}/courier/track', [EcommerceOrderController::class, 'trackCourier'])->name('ecommerce.orders.courier.track');
+    Route::get('/ecommerce/orders/{order}/fraud-check', [EcommerceOrderController::class, 'fraudCheck'])->name('ecommerce.orders.fraud-check');
 
     Route::get('/ecommerce/catalog', [EcommerceCatalogController::class, 'index'])->name('ecommerce.catalog.index');
     Route::post('/ecommerce/catalog/{product}/toggle-publish', [EcommerceCatalogController::class, 'togglePublish'])->name('ecommerce.catalog.toggle-publish');
@@ -284,6 +285,7 @@ Route::middleware([
     Route::delete('/ecommerce/marketing/banners/{banner}', [EcommerceMarketingController::class, 'destroyBanner'])->name('ecommerce.marketing.banners.destroy');
     Route::post('/ecommerce/marketing/coupons', [EcommerceMarketingController::class, 'storeCoupon'])->name('ecommerce.marketing.coupons.store');
     Route::delete('/ecommerce/marketing/coupons/{coupon}', [EcommerceMarketingController::class, 'destroyCoupon'])->name('ecommerce.marketing.coupons.destroy');
+    Route::post('/ecommerce/marketing/pages', [EcommerceMarketingController::class, 'updatePages'])->name('ecommerce.marketing.pages.update');
 
     // E-Commerce Protection & Recovery
     Route::get('/ecommerce/incomplete-checkouts', [EcommerceProtectionController::class, 'incompleteCheckouts'])->name('ecommerce.incomplete-checkouts.index');

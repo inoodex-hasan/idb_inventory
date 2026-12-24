@@ -51,6 +51,8 @@ class EcommerceSettingsController extends Controller
                 'pathao_password' => config('courier.pathao.password', ''),
                 'pathao_store_id' => config('courier.pathao.store_id', ''),
                 'redx_access_token' => config('courier.redx.access_token', ''),
+                'fraud_check_api_url' => config('courier.fraud_check.api_url', 'https://bdcourier.com/api/courier-check'),
+                'fraud_check_api_key' => config('courier.fraud_check.api_key', ''),
             ],
             'blocked' => BlockedCustomer::where('team_id', $teamId)->latest('id')->limit(50)->get(),
             'incompleteCheckouts' => IncompleteCheckout::where('team_id', $teamId)->latest('id')->limit(50)->get(),
@@ -83,6 +85,8 @@ class EcommerceSettingsController extends Controller
             'pathao_password' => ['nullable', 'string', 'max:255'],
             'pathao_store_id' => ['nullable', 'string', 'max:255'],
             'redx_access_token' => ['nullable', 'string', 'max:1000'],
+            'fraud_check_api_url' => ['nullable', 'url', 'max:500'],
+            'fraud_check_api_key' => ['nullable', 'string', 'max:500'],
         ]);
 
         SiteSetting::set('ecommerce_warehouse_id', (string) $validated['ecommerce_warehouse_id']);
@@ -106,6 +110,8 @@ class EcommerceSettingsController extends Controller
             'PATHAO_PASSWORD' => $validated['pathao_password'] ?? '',
             'PATHAO_STORE_ID' => $validated['pathao_store_id'] ?? '',
             'REDX_ACCESS_TOKEN' => $validated['redx_access_token'] ?? '',
+            'FRAUD_CHECK_API_URL' => $validated['fraud_check_api_url'] ?? 'https://bdcourier.com/api/courier-check',
+            'FRAUD_CHECK_API_KEY' => $validated['fraud_check_api_key'] ?? '',
         ]);
 
         Cache::forget('site_settings_shared_payload');

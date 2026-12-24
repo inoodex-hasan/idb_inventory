@@ -76,6 +76,7 @@ class BrandController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string|max:500',
+            'image' => 'nullable|image|max:5120',
         ]);
 
         $baseSlug = Str::slug($validated['name']) ?: 'brand-' . Str::random(5);
@@ -85,10 +86,15 @@ class BrandController extends Controller
             $slug = $baseSlug . '-' . $counter++;
         }
 
+        $imagePath = $request->hasFile('image')
+            ? app(\App\Services\ImageService::class)->storeAsWebp($request->file('image'), "brands/{$teamId}")
+            : null;
+
         $brand = Brand::create([
             'team_id' => $teamId,
             'name' => $validated['name'],
             'slug' => $slug,
+            'image' => $imagePath,
             'description' => $validated['description'] ?? null,
         ]);
 
@@ -110,12 +116,22 @@ class BrandController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string|max:500',
+            'image' => 'nullable|image|max:5120',
+            'remove_image' => 'nullable|boolean',
         ]);
 
-        $brand->update([
+        $updates = [
             'name' => $validated['name'],
             'description' => $validated['description'] ?? null,
-        ]);
+        ];
+
+        if ($request->hasFile('image')) {
+            $updates['image'] = app(\App\Services\ImageService::class)->storeAsWebp($request->file('image'), "brands/{$teamId}");
+        } elseif ($request->boolean('remove_image')) {
+            $updates['image'] = null;
+        }
+
+        $brand->update($updates);
 
         return redirect()->back()->with('success', "Brand '{$brand->name}' updated successfully.");
     }

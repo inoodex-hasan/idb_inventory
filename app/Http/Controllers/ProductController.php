@@ -143,6 +143,9 @@ class ProductController extends Controller
             'is_serialized' => 'boolean',
             'is_active' => 'boolean',
             'image' => 'nullable|image|max:3072',
+            'gallery_files' => 'nullable|array|max:15',
+            'gallery_files.*' => 'image|max:5120',
+            'default_image' => 'nullable|string|max:500',
             'description' => 'nullable|string|max:1000',
             'initial_warehouse_id' => ['nullable', Rule::exists('warehouses', 'id')->where('team_id', $teamId)],
             'initial_stock_quantity' => 'nullable|numeric|min:0',
@@ -218,10 +221,31 @@ class ProductController extends Controller
             }
         }
 
-        unset($validated['initial_warehouse_id'], $validated['initial_stock_quantity'], $validated['initial_serials'], $validated['variants'], $validated['variant_images']);
+        unset($validated['initial_warehouse_id'], $validated['initial_stock_quantity'], $validated['initial_serials'], $validated['variants'], $validated['variant_images'], $validated['gallery_files'], $validated['default_image']);
 
+        $imageService = app(\App\Services\ImageService::class);
         if ($request->hasFile('image')) {
-            $validated['image'] = app(\App\Services\ImageService::class)->storeAsWebp($request->file('image'), "products/{$teamId}");
+            $validated['image'] = $imageService->storeAsWebp($request->file('image'), "products/{$teamId}");
+        }
+
+        if ($request->hasFile('gallery_files')) {
+            $uploadedGallery = [];
+            foreach ($request->file('gallery_files') as $gFile) {
+                $uploadedGallery[] = $imageService->storeAsWebp($gFile, "products/{$teamId}");
+            }
+            $defaultKey = (string) $request->input('default_image', '');
+            if (str_starts_with($defaultKey, 'new:')) {
+                $defIdx = (int) substr($defaultKey, 4);
+                if (isset($uploadedGallery[$defIdx])) {
+                    $validated['image'] = $uploadedGallery[$defIdx];
+                }
+            } elseif (empty($validated['image']) && !empty($uploadedGallery)) {
+                $validated['image'] = $uploadedGallery[0];
+            }
+            $validated['gallery_images'] = array_values(array_filter(
+                $uploadedGallery,
+                fn ($p) => $p !== ($validated['image'] ?? null)
+            ));
         }
 
         $product = DB::transaction(function () use ($validated, $hasVariants, $variants, $initialWarehouseId, $initialStockQty, $initialSerials, $stockService, $serialService, $teamId) {
@@ -353,6 +377,11 @@ class ProductController extends Controller
             'is_active' => 'boolean',
             'image' => 'nullable|image|max:3072',
             'remove_image' => 'nullable|boolean',
+            'gallery_files' => 'nullable|array|max:15',
+            'gallery_files.*' => 'image|max:5120',
+            'existing_gallery' => 'nullable|array',
+            'existing_gallery.*' => 'string|max:1000',
+            'default_image' => 'nullable|string|max:500',
             'description' => 'nullable|string|max:1000',
             'variants' => 'nullable|array',
             'variants.*.id' => 'nullable|integer',
@@ -410,7 +439,33 @@ class ProductController extends Controller
             unset($validated['image']);
         }
 
-        unset($validated['remove_image'], $validated['variants'], $validated['variant_images']);
+        $imageService = app(\App\Services\ImageService::class);
+        if ($request->hasFile('gallery_files') || $request->has('existing_gallery') || $request->filled('default_image')) {
+            $kept = array_values(array_filter((array) $request->input('existing_gallery', [])));
+            $newPaths = [];
+            if ($request->hasFile('gallery_files')) {
+                foreach ($request->file('gallery_files') as $gFile) {
+                    $newPaths[] = $imageService->storeAsWebp($gFile, "products/{$teamId}");
+                }
+            }
+            $defaultKey = (string) $request->input('default_image', '');
+            $primary = null;
+            if (str_starts_with($defaultKey, 'new:')) {
+                $defIdx = (int) substr($defaultKey, 4);
+                $primary = $newPaths[$defIdx] ?? null;
+            } elseif ($defaultKey !== '') {
+                $primary = $defaultKey;
+            }
+
+            $all = array_values(array_unique(array_filter(array_merge($kept, $newPaths))));
+            if ($primary === null && !empty($all)) {
+                $primary = $all[0];
+            }
+            $validated['image'] = $primary;
+            $validated['gallery_images'] = array_values(array_filter($all, fn ($p) => $p !== $primary));
+        }
+
+        unset($validated['remove_image'], $validated['variants'], $validated['variant_images'], $validated['gallery_files'], $validated['existing_gallery'], $validated['default_image']);
 
         DB::transaction(function () use ($product, $validated, $hasVariants, $variants, $teamId) {
             $product->update($validated);

@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\AuthorizesEcommerce;
 use App\Models\Coupon;
 use App\Models\NewsletterSubscriber;
+use App\Models\SiteSetting;
 use App\Models\StorefrontBanner;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 
 class EcommerceMarketingController extends Controller
@@ -28,6 +30,23 @@ class EcommerceMarketingController extends Controller
             'banners' => StorefrontBanner::where('team_id', $teamId)->orderBy('sort_order')->latest('id')->get(),
             'coupons' => Coupon::where('team_id', $teamId)->latest('id')->get(),
             'subscribers' => NewsletterSubscriber::where('team_id', $teamId)->latest('id')->limit(100)->get(),
+            'pages' => [
+                'store_tagline' => SiteSetting::get('store_tagline', ''),
+                'store_phone' => SiteSetting::get('store_phone', ''),
+                'store_email' => SiteSetting::get('store_email', ''),
+                'store_whatsapp' => SiteSetting::get('store_whatsapp', ''),
+                'store_address' => SiteSetting::get('store_address', ''),
+                'store_hours' => SiteSetting::get('store_hours', ''),
+                'social_facebook' => SiteSetting::get('social_facebook', ''),
+                'social_instagram' => SiteSetting::get('social_instagram', ''),
+                'social_youtube' => SiteSetting::get('social_youtube', ''),
+                'seo_default_title' => SiteSetting::get('seo_default_title', ''),
+                'seo_default_description' => SiteSetting::get('seo_default_description', ''),
+                'page_about' => SiteSetting::get('page_about', ''),
+                'page_privacy_policy' => SiteSetting::get('page_privacy_policy', ''),
+                'page_terms' => SiteSetting::get('page_terms', ''),
+                'page_return_policy' => SiteSetting::get('page_return_policy', ''),
+            ],
         ]);
     }
 
@@ -94,5 +113,41 @@ class EcommerceMarketingController extends Controller
         $coupon->delete();
 
         return back()->with('success', 'Coupon deleted.');
+    }
+
+    public function updatePages(Request $request)
+    {
+        $this->authorizeAdmin();
+
+        $validated = $request->validate([
+            'store_tagline' => ['nullable', 'string', 'max:255'],
+            'store_phone' => ['nullable', 'string', 'max:50'],
+            'store_email' => ['nullable', 'email', 'max:255'],
+            'store_whatsapp' => ['nullable', 'string', 'max:50'],
+            'store_address' => ['nullable', 'string', 'max:500'],
+            'store_hours' => ['nullable', 'string', 'max:255'],
+            'social_facebook' => ['nullable', 'url', 'max:500'],
+            'social_instagram' => ['nullable', 'url', 'max:500'],
+            'social_youtube' => ['nullable', 'url', 'max:500'],
+            'seo_default_title' => ['nullable', 'string', 'max:255'],
+            'seo_default_description' => ['nullable', 'string', 'max:500'],
+            'page_about' => ['nullable', 'string', 'max:20000'],
+            'page_privacy_policy' => ['nullable', 'string', 'max:20000'],
+            'page_terms' => ['nullable', 'string', 'max:20000'],
+            'page_return_policy' => ['nullable', 'string', 'max:20000'],
+        ]);
+
+        foreach ([
+            'store_tagline', 'store_phone', 'store_email', 'store_whatsapp',
+            'store_address', 'store_hours', 'social_facebook', 'social_instagram',
+            'social_youtube', 'seo_default_title', 'seo_default_description',
+            'page_about', 'page_privacy_policy', 'page_terms', 'page_return_policy',
+        ] as $key) {
+            SiteSetting::set($key, (string) ($validated[$key] ?? ''));
+        }
+
+        Cache::forget('site_settings_shared_payload');
+
+        return back()->with('success', 'Storefront pages & branding updated.');
     }
 }

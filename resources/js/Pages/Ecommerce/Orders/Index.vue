@@ -41,6 +41,20 @@ const trackCourier = async (order) => {
         router.reload({ only: ['orders'], preserveScroll: true });
     }
 };
+
+const fraudResults = ref({});
+const fraudLoading = ref({});
+const checkFraud = async (order) => {
+    fraudLoading.value[order.id] = true;
+    try {
+        const res = await fetch(route('ecommerce.orders.fraud-check', order.id));
+        if (res.ok) {
+            fraudResults.value[order.id] = await res.json();
+        }
+    } finally {
+        fraudLoading.value[order.id] = false;
+    }
+};
 </script>
 
 <template>
@@ -100,6 +114,25 @@ const trackCourier = async (order) => {
                                     >
                                         {{ order.customer_ratio.rate }}% ({{ order.customer_ratio.delivered }}/{{ order.customer_ratio.total }})
                                     </span>
+                                    <button
+                                        v-if="order.customer?.phone"
+                                        type="button"
+                                        class="px-1.5 py-0.5 rounded border border-slate-200 text-[10px] font-bold text-slate-600 hover:bg-slate-100"
+                                        :disabled="fraudLoading[order.id]"
+                                        @click="checkFraud(order)"
+                                    >
+                                        {{ fraudLoading[order.id] ? '...' : 'Fraud Check' }}
+                                    </button>
+                                </div>
+                                <div v-if="fraudResults[order.id]" class="mt-1 text-[10px] font-semibold">
+                                    <span
+                                        v-if="fraudResults[order.id].configured && fraudResults[order.id].success_ratio !== null && fraudResults[order.id].success_ratio !== undefined"
+                                        class="px-1.5 py-0.5 rounded"
+                                        :class="fraudResults[order.id].risk_level === 'low' ? 'bg-emerald-100 text-emerald-700' : (fraudResults[order.id].risk_level === 'medium' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700')"
+                                    >
+                                        Courier: {{ fraudResults[order.id].success_ratio }}% ({{ fraudResults[order.id].success_parcel }}/{{ fraudResults[order.id].total_parcel }})
+                                    </span>
+                                    <span v-else class="text-slate-500">{{ fraudResults[order.id].message || 'No parcel history found.' }}</span>
                                 </div>
                             </td>
                             <td class="px-4 py-3 uppercase text-xs font-semibold text-slate-600">{{ order.payment_gateway || 'COD' }}</td>

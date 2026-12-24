@@ -12,8 +12,9 @@ Route::get('/user', function (Request $request) {
 })->middleware('auth:sanctum');
 
 Route::prefix('v1/store')->group(function () {
-    // Public storefront settings
+    // Public storefront settings & pages
     Route::get('/settings', [StorefrontController::class, 'settings']);
+    Route::get('/pages/{slug}', [StorefrontController::class, 'pageShow']);
 
     // Public catalog
     Route::get('/products', [StorefrontController::class, 'products']);

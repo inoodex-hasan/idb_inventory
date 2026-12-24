@@ -7,6 +7,7 @@ import Modal from '@/Components/Modal.vue';
 import CurrencyDisplay from '@/Components/CurrencyDisplay.vue';
 import BarcodeCameraModal from '@/Components/BarcodeCameraModal.vue';
 import SerialInputManager from '@/Components/SerialInputManager.vue';
+import ProductGalleryManager from '@/Components/ProductGalleryManager.vue';
 import { useBarcodeScanner } from '@/Composables/useBarcodeScanner';
 import { playScanSuccess, playScanError } from '@/Utils/sound';
 
@@ -20,6 +21,8 @@ const props = defineProps({
 
 const form = useForm({
     variant_images: {},
+    gallery_files: [],
+    default_image: '',
     name: '',
     sku: props.initialSku || '',
     barcode: '',
@@ -61,6 +64,15 @@ function openVariantSerialModal(variant) {
 }
 
 const imagePreview = ref(null);
+const galleryNewFiles = ref([]);
+const defaultImageKey = ref('');
+
+watch(galleryNewFiles, (val) => {
+    form.gallery_files = val.map((item) => item.file);
+});
+watch(defaultImageKey, (val) => {
+    form.default_image = val;
+});
 
 function handleImageChange(e) {
     const file = e.target.files[0];
@@ -527,27 +539,14 @@ required
                         <p v-if="form.errors.name" class="text-[11px] text-rose-600 mt-1">{{ form.errors.name }}</p>
                     </div>
 
-                    <!-- Product Image Upload -->
+                    <!-- Product Images (Multiple + Set Default + Remove) -->
                     <div class="md:col-span-2 pt-1">
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Product Photo / Thumbnail</label>
-                        <div class="flex items-center gap-4">
-                            <div class="w-16 h-16 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
-                                <img v-if="imagePreview" :src="imagePreview" alt="Preview" class="w-full h-full object-cover" />
-                                <svg v-else class="w-6 h-6 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                                </svg>
-                            </div>
-                            <div class="flex-1">
-                                <input
-                                    type="file"
-                                    accept="image/*"
-                                    @change="handleImageChange"
-                                    class="text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
-                                />
-                                <p class="text-[11px] text-slate-400 mt-1">PNG, JPG, or WebP up to 3MB. Displayed on the POS terminal cards.</p>
-                                <p v-if="form.errors.image" class="text-[11px] text-rose-600 mt-0.5">{{ form.errors.image }}</p>
-                            </div>
-                        </div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Product Images &amp; Gallery</label>
+                        <ProductGalleryManager
+                            v-model:new-files="galleryNewFiles"
+                            v-model:default-key="defaultImageKey"
+                            :error="form.errors.gallery_files || form.errors['gallery_files.0'] || form.errors.image"
+                        />
                     </div>
 
                     <!-- SKU with Auto Generator -->

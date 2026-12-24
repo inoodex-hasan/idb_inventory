@@ -150,6 +150,7 @@ class StorefrontApiTest extends TestCase
             ->assertOk()
             ->assertJsonStructure([
                 'store_name',
+                'tagline',
                 'currency_code',
                 'currency_symbol',
                 'cod_enabled',
@@ -157,7 +158,17 @@ class StorefrontApiTest extends TestCase
                 'shipping_outside',
                 'announcement',
                 'checkout_guard_enabled',
+                'contact' => ['phone', 'email', 'whatsapp', 'address', 'hours'],
+                'social' => ['facebook', 'instagram', 'youtube'],
+                'seo' => ['default_title', 'default_description'],
             ]);
+
+        $this->getJson('/api/v1/store/pages/about')
+            ->assertOk()
+            ->assertJsonPath('slug', 'about')
+            ->assertJsonPath('title', 'About Us');
+
+        $this->getJson('/api/v1/store/pages/does-not-exist')->assertNotFound();
     }
 
     public function test_customer_can_register_login_and_fetch_orders(): void

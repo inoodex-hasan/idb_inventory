@@ -42,6 +42,7 @@ class StorefrontController extends Controller
 
         return response()->json([
             'store_name' => $team?->name ?? config('app.name'),
+            'tagline' => (string) SiteSetting::get('store_tagline', ''),
             'currency_code' => $team?->currency_code ?? 'BDT',
             'currency_symbol' => $team?->currency_symbol ?? '৳',
             'cod_enabled' => SiteSetting::get('ecommerce_cod_enabled', '1') === '1',
@@ -49,6 +50,42 @@ class StorefrontController extends Controller
             'shipping_outside' => (float) SiteSetting::get('ecommerce_shipping_outside', 120),
             'announcement' => (string) SiteSetting::get('ecommerce_store_announcement', ''),
             'checkout_guard_enabled' => SiteSetting::get('checkout_guard_enabled', '1') === '1',
+            'contact' => [
+                'phone' => (string) SiteSetting::get('store_phone', ''),
+                'email' => (string) SiteSetting::get('store_email', ''),
+                'whatsapp' => (string) SiteSetting::get('store_whatsapp', ''),
+                'address' => (string) SiteSetting::get('store_address', ''),
+                'hours' => (string) SiteSetting::get('store_hours', ''),
+            ],
+            'social' => [
+                'facebook' => (string) SiteSetting::get('social_facebook', ''),
+                'instagram' => (string) SiteSetting::get('social_instagram', ''),
+                'youtube' => (string) SiteSetting::get('social_youtube', ''),
+            ],
+            'seo' => [
+                'default_title' => (string) SiteSetting::get('seo_default_title', ''),
+                'default_description' => (string) SiteSetting::get('seo_default_description', ''),
+            ],
+        ]);
+    }
+
+    public function pageShow(string $slug): JsonResponse
+    {
+        $pages = [
+            'about' => ['title' => 'About Us', 'key' => 'page_about'],
+            'privacy-policy' => ['title' => 'Privacy Policy', 'key' => 'page_privacy_policy'],
+            'terms' => ['title' => 'Terms & Conditions', 'key' => 'page_terms'],
+            'return-policy' => ['title' => 'Return & Refund Policy', 'key' => 'page_return_policy'],
+        ];
+
+        if (!isset($pages[$slug])) {
+            return response()->json(['message' => 'Page not found.'], 404);
+        }
+
+        return response()->json([
+            'slug' => $slug,
+            'title' => $pages[$slug]['title'],
+            'content' => (string) SiteSetting::get($pages[$slug]['key'], ''),
         ]);
     }
 
@@ -212,11 +249,19 @@ class StorefrontController extends Controller
         $teamId = $this->teamId();
 
         $categories = ProductCategory::withoutGlobalScopes()
-            ->select('id', 'name', 'slug', 'parent_id')
+            ->select('id', 'name', 'slug', 'image', 'parent_id')
             ->where('team_id', $teamId)
             ->withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_published', true)])
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->map(fn (ProductCategory $c) => [
+                'id' => $c->id,
+                'name' => $c->name,
+                'slug' => $c->slug,
+                'parent_id' => $c->parent_id,
+                'image_url' => $c->image_url,
+                'products_count' => (int) ($c->products_count ?? 0),
+            ]);
 
         return response()->json([
             'data' => $categories,
@@ -233,11 +278,18 @@ class StorefrontController extends Controller
         $teamId = $this->teamId();
 
         $brands = Brand::withoutGlobalScopes()
-            ->select('id', 'name', 'slug')
+            ->select('id', 'name', 'slug', 'image')
             ->where('team_id', $teamId)
             ->withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_published', true)])
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->map(fn (Brand $b) => [
+                'id' => $b->id,
+                'name' => $b->name,
+                'slug' => $b->slug,
+                'image_url' => $b->image_url,
+                'products_count' => (int) ($b->products_count ?? 0),
+            ]);
 
         return response()->json([
             'data' => $brands,
