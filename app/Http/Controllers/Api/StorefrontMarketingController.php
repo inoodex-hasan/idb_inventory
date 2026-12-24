@@ -30,7 +30,18 @@ class StorefrontMarketingController extends Controller
             $query->where('position', $position);
         }
 
-        $banners = $query->get(['id', 'title', 'image_url', 'link_url', 'position', 'sort_order']);
+        $banners = $query->get(['id', 'title', 'subtitle', 'image', 'link_url', 'position', 'sort_order'])
+            ->map(fn (StorefrontBanner $b) => [
+                'id' => $b->id,
+                'title' => $b->title,
+                'subtitle' => $b->subtitle,
+                'image_url' => $b->image
+                    ? (str_starts_with($b->image, 'http://') || str_starts_with($b->image, 'https://') ? $b->image : '/storage/' . ltrim($b->image, '/'))
+                    : null,
+                'link_url' => $b->link_url,
+                'position' => $b->position,
+                'sort_order' => (int) $b->sort_order,
+            ]);
 
         return response()->json([
             'data' => $banners,
