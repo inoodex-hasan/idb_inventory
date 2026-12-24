@@ -251,7 +251,7 @@ class StorefrontOrderController extends Controller
                 'warehouse_id' => $warehouseId,
                 'order_number' => $orderNumber,
                 'order_date' => now()->toDateString(),
-                'status' => 'pending',
+                'status' => 'draft',
                 'channel' => 'ecommerce',
                 'payment_status' => 'unpaid',
                 'payment_gateway' => $validated['payment_gateway'],

@@ -148,7 +148,7 @@ class StorefrontAdvancedApiTest extends TestCase
             'warehouse_id' => $data['warehouse']->id,
             'order_number' => 'WEB-SSL-001',
             'order_date' => now()->toDateString(),
-            'status' => 'pending',
+            'status' => 'draft',
             'channel' => 'ecommerce',
             'payment_status' => 'unpaid',
             'payment_gateway' => 'sslcommerz',

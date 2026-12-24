@@ -131,7 +131,7 @@ class StorefrontApiTest extends TestCase
 
         $this->getJson("/api/v1/store/orders/track/{$trackingCode}")
             ->assertOk()
-            ->assertJsonPath('status', 'pending')
+            ->assertJsonPath('status', 'draft')
             ->assertJsonPath('order_tracking_code', $trackingCode);
 
         $this->postJson('/api/v1/store/orders/track', [
