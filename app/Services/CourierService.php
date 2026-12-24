@@ -72,7 +72,7 @@ class CourierService
     private function dispatchSteadfast(SalesOrder $order): array
     {
         $cfg = config('courier.steadfast');
-        $response = Http::withHeaders([
+        $response = Http::timeout(10)->withHeaders([
             'Api-Key' => $cfg['api_key'],
             'Secret-Key' => $cfg['secret_key'],
         ])->post(rtrim($cfg['base_url'], '/') . '/create_order', [
@@ -100,7 +100,7 @@ class CourierService
     private function trackSteadfast(string $consignmentId): string
     {
         $cfg = config('courier.steadfast');
-        $response = Http::withHeaders([
+        $response = Http::timeout(10)->withHeaders([
             'Api-Key' => $cfg['api_key'],
             'Secret-Key' => $cfg['secret_key'],
         ])->get(rtrim($cfg['base_url'], '/') . "/status_by_cid/{$consignmentId}");
@@ -115,7 +115,7 @@ class CourierService
     private function pathaoToken(): string
     {
         $cfg = config('courier.pathao');
-        $response = Http::post(rtrim($cfg['base_url'], '/') . '/aladdin/api/v1/issue-token', [
+        $response = Http::timeout(10)->post(rtrim($cfg['base_url'], '/') . '/aladdin/api/v1/issue-token', [
             'client_id' => $cfg['client_id'],
             'client_secret' => $cfg['client_secret'],
             'username' => $cfg['username'],
@@ -135,7 +135,7 @@ class CourierService
         $cfg = config('courier.pathao');
         $token = $this->pathaoToken();
 
-        $response = Http::withToken($token)->post(rtrim($cfg['base_url'], '/') . '/aladdin/api/v1/orders', [
+        $response = Http::timeout(10)->withToken($token)->post(rtrim($cfg['base_url'], '/') . '/aladdin/api/v1/orders', [
             'store_id' => (int) $cfg['store_id'],
             'merchant_order_id' => $order->order_number,
             'recipient_name' => $order->customer?->name ?? 'Customer',
@@ -167,7 +167,7 @@ class CourierService
         $cfg = config('courier.pathao');
         $token = $this->pathaoToken();
 
-        $response = Http::withToken($token)->get(rtrim($cfg['base_url'], '/') . "/aladdin/api/v1/orders/{$consignmentId}/info");
+        $response = Http::timeout(10)->withToken($token)->get(rtrim($cfg['base_url'], '/') . "/aladdin/api/v1/orders/{$consignmentId}/info");
 
         if (!$response->ok()) {
             throw new RuntimeException('Pathao tracking failed: ' . $response->body());
@@ -181,7 +181,7 @@ class CourierService
         $cfg = config('courier.redx');
         $addr = $order->shipping_address ?? [];
 
-        $response = Http::withToken($cfg['access_token'])->post(rtrim($cfg['base_url'], '/') . '/parcel', [
+        $response = Http::timeout(10)->withToken($cfg['access_token'])->post(rtrim($cfg['base_url'], '/') . '/parcel', [
             'customer_name' => $order->customer?->name ?? 'Customer',
             'customer_phone' => $order->customer?->phone ?? '',
             'delivery_area' => is_array($addr) ? ($addr['city'] ?? 'Dhaka') : 'Dhaka',
@@ -209,7 +209,7 @@ class CourierService
     private function trackRedx(string $trackingId): string
     {
         $cfg = config('courier.redx');
-        $response = Http::withToken($cfg['access_token'])->get(rtrim($cfg['base_url'], '/') . "/parcel/info/{$trackingId}");
+        $response = Http::timeout(10)->withToken($cfg['access_token'])->get(rtrim($cfg['base_url'], '/') . "/parcel/info/{$trackingId}");
 
         if (!$response->ok()) {
             throw new RuntimeException('RedX tracking failed: ' . $response->body());

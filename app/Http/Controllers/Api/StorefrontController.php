@@ -33,7 +33,7 @@ class StorefrontController extends Controller
             $query->where('warehouse_id', $warehouseId);
         }
 
-        return (int) $query->sum('quantity');
+        return max(0, (int) $query->selectRaw('COALESCE(SUM(quantity - COALESCE(reserved_quantity, 0)), 0) as qty')->value('qty'));
     }
 
     public function settings(): JsonResponse
@@ -138,7 +138,7 @@ class StorefrontController extends Controller
             $stockQuery->where('warehouse_id', $warehouseId);
         }
         $stockMap = $stockQuery->groupBy('product_id')
-            ->selectRaw('product_id, SUM(quantity) as qty')
+            ->selectRaw('product_id, SUM(quantity - COALESCE(reserved_quantity, 0)) as qty')
             ->pluck('qty', 'product_id');
 
         $paginated->getCollection()->transform(function (Product $product) use ($stockMap) {
@@ -155,11 +155,20 @@ class StorefrontController extends Controller
                 'gallery_images' => $product->gallery_images ?? [],
                 'category' => $product->category,
                 'brand' => $product->brand,
-                'stock' => (int) ($stockMap[$product->id] ?? 0),
+                'stock' => max(0, (int) ($stockMap[$product->id] ?? 0)),
             ];
         });
 
-        return response()->json($paginated);
+        $payload = $paginated->toArray();
+        $payload['meta'] = [
+            'current_page' => $paginated->currentPage(),
+            'last_page' => $paginated->lastPage(),
+            'per_page' => $paginated->perPage(),
+            'total' => $paginated->total(),
+            'has_more' => $paginated->hasMorePages(),
+        ];
+
+        return response()->json($payload);
     }
 
     public function productShow(string $slug): JsonResponse
@@ -203,12 +212,20 @@ class StorefrontController extends Controller
         $teamId = $this->teamId();
 
         $categories = ProductCategory::withoutGlobalScopes()
+            ->select('id', 'name', 'slug', 'parent_id')
             ->where('team_id', $teamId)
             ->withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_published', true)])
             ->orderBy('name')
-            ->get(['id', 'name', 'slug', 'parent_id']);
+            ->get();
 
-        return response()->json(['data' => $categories]);
+        return response()->json([
+            'data' => $categories,
+            'meta' => [
+                'total' => $categories->count(),
+                'root_count' => $categories->whereNull('parent_id')->count(),
+                'with_products' => $categories->where('products_count', '>', 0)->count(),
+            ],
+        ]);
     }
 
     public function brands(): JsonResponse
@@ -216,11 +233,18 @@ class StorefrontController extends Controller
         $teamId = $this->teamId();
 
         $brands = Brand::withoutGlobalScopes()
+            ->select('id', 'name', 'slug')
             ->where('team_id', $teamId)
             ->withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_published', true)])
             ->orderBy('name')
-            ->get(['id', 'name', 'slug']);
+            ->get();
 
-        return response()->json(['data' => $brands]);
+        return response()->json([
+            'data' => $brands,
+            'meta' => [
+                'total' => $brands->count(),
+                'with_products' => $brands->where('products_count', '>', 0)->count(),
+            ],
+        ]);
     }
 }

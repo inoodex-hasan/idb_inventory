@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\AuthorizesEcommerce;
 use App\Models\BlockedCustomer;
 use App\Models\IncompleteCheckout;
 use Illuminate\Http\Request;
@@ -10,13 +11,11 @@ use Inertia\Inertia;
 
 class EcommerceProtectionController extends Controller
 {
+    use AuthorizesEcommerce;
+
     private function authorizeAdmin(): void
     {
-        $user = Auth::user();
-        abort_unless(
-            $user->ownsTeam($user->currentTeam) || $user->hasRole(['owner', 'admin']) || $user->can('manage-orders'),
-            403
-        );
+        $this->authorizeEcommerce('manage-orders');
     }
 
     public function incompleteCheckouts(Request $request)

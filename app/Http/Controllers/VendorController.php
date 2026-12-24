@@ -176,6 +176,7 @@ class VendorController extends Controller
             }
         } catch (\Throwable $e) {
             Log::warning("Could not record journal entry for vendor opening balance: " . $e->getMessage());
+            session()->flash('warning', 'Opening balance saved, but journal entry posting failed. Please reconcile accounting.');
         }
     }
 

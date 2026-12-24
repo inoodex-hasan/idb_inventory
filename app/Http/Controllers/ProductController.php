@@ -48,19 +48,28 @@ class ProductController extends Controller
             ->when($request->filled('category_id'), fn ($q) => $q->where('category_id', $categoryId))
             ->when($request->filled('brand_id'), fn ($q) => $q->where('brand_id', $brandId));
 
+        $stockSub = StockLevel::selectRaw('product_id, SUM(quantity) as total_on_hand')
+            ->where('team_id', $teamId)
+            ->groupBy('product_id');
+
         if ($stockFilter === 'low_stock') {
-            $query->whereRaw('(SELECT COALESCE(SUM(quantity), 0) FROM stock_levels WHERE stock_levels.product_id = products.id) <= products.reorder_level');
+            $query->leftJoinSub($stockSub, 'sl', 'sl.product_id', '=', 'products.id')
+                ->whereRaw('COALESCE(sl.total_on_hand, 0) <= products.reorder_level')
+                ->select('products.*');
         } elseif ($stockFilter === 'out_of_stock') {
-            $query->whereRaw('(SELECT COALESCE(SUM(quantity), 0) FROM stock_levels WHERE stock_levels.product_id = products.id) <= 0');
+            $query->leftJoinSub($stockSub, 'sl', 'sl.product_id', '=', 'products.id')
+                ->whereRaw('COALESCE(sl.total_on_hand, 0) <= 0')
+                ->select('products.*');
         }
 
-        $products = $query->latest('id')->paginate(15)->withQueryString();
+        $products = $query->latest('products.id')->paginate(15)->withQueryString();
 
         $metrics = [
             'total_products' => Product::where('team_id', $teamId)->count(),
             'total_units' => (float) StockLevel::where('team_id', $teamId)->sum('quantity'),
-            'low_stock_count' => Product::where('team_id', $teamId)
-                ->whereRaw('(SELECT COALESCE(SUM(quantity), 0) FROM stock_levels WHERE stock_levels.product_id = products.id) <= products.reorder_level')
+            'low_stock_count' => Product::where('products.team_id', $teamId)
+                ->leftJoinSub($stockSub, 'sl', 'sl.product_id', '=', 'products.id')
+                ->whereRaw('COALESCE(sl.total_on_hand, 0) <= products.reorder_level')
                 ->count(),
             'total_valuation' => (float) (StockLevel::where('stock_levels.team_id', $teamId)
                 ->join('products', 'products.id', '=', 'stock_levels.product_id')

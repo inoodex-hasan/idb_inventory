@@ -431,11 +431,17 @@ class ReportController extends Controller
 
     protected function getLowStockData(int $teamId, ?string $search = null): array
     {
-        $query = Product::with(['category', 'stockLevels.warehouse'])
+        $stockSub = \App\Models\StockLevel::selectRaw('product_id, SUM(quantity) as total_on_hand')
             ->where('team_id', $teamId)
-            ->where('is_active', true)
-            ->where('reorder_level', '>', 0)
-            ->whereRaw('(SELECT COALESCE(SUM(quantity), 0) FROM stock_levels WHERE stock_levels.product_id = products.id) <= products.reorder_level');
+            ->groupBy('product_id');
+
+        $query = Product::with(['category', 'stockLevels.warehouse'])
+            ->leftJoinSub($stockSub, 'sl', 'sl.product_id', '=', 'products.id')
+            ->where('products.team_id', $teamId)
+            ->where('products.is_active', true)
+            ->where('products.reorder_level', '>', 0)
+            ->whereRaw('COALESCE(sl.total_on_hand, 0) <= products.reorder_level')
+            ->select('products.*');
 
         if (!empty($search)) {
             $query->where(function ($q) use ($search) {

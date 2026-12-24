@@ -25,11 +25,20 @@ class StorefrontMarketingController extends Controller
             ->orderBy('sort_order')
             ->orderByDesc('id');
 
-        if ($request->filled('position')) {
-            $query->where('position', $request->string('position')->toString());
+        $position = $request->filled('position') ? $request->string('position')->toString() : null;
+        if ($position !== null) {
+            $query->where('position', $position);
         }
 
-        return response()->json(['data' => $query->get()]);
+        $banners = $query->get(['id', 'title', 'image_url', 'link_url', 'position', 'sort_order']);
+
+        return response()->json([
+            'data' => $banners,
+            'meta' => [
+                'total' => $banners->count(),
+                'position' => $position,
+            ],
+        ]);
     }
 
     public function validateCoupon(Request $request): JsonResponse

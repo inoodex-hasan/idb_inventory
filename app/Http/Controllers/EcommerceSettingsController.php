@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\AuthorizesEcommerce;
 use App\Models\BlockedCustomer;
 use App\Models\IncompleteCheckout;
 use App\Models\SiteSetting;
@@ -15,11 +16,12 @@ use Inertia\Inertia;
 
 class EcommerceSettingsController extends Controller
 {
+    use AuthorizesEcommerce;
+
     public function index()
     {
+        $this->authorizeEcommerce();
         $user = Auth::user();
-        $team = $user->currentTeam;
-        abort_unless($user->ownsTeam($team) || $user->hasRole(['owner', 'admin']), 403);
         $teamId = $user->current_team_id;
         $warehouses = Warehouse::where('team_id', $teamId)
             ->where('is_active', true)
@@ -57,9 +59,8 @@ class EcommerceSettingsController extends Controller
 
     public function update(Request $request)
     {
+        $this->authorizeEcommerce();
         $user = Auth::user();
-        $team = $user->currentTeam;
-        abort_unless($user->ownsTeam($team) || $user->hasRole(['owner', 'admin']), 403);
         $teamId = $user->current_team_id;
 
         $validated = $request->validate([
@@ -123,14 +124,17 @@ class EcommerceSettingsController extends Controller
         $content = file_get_contents($envPath);
 
         foreach ($values as $key => $rawValue) {
-            $value = (string) $rawValue;
+            if (!preg_match('/^[A-Z0-9_]+$/', (string) $key)) {
+                continue;
+            }
+            $value = str_replace(["\r", "\n", "\0"], '', (string) $rawValue);
             $escaped = preg_match('/\s|[#"\'\\\\]/', $value)
-                ? '"' . str_replace('"', '\\"', $value) . '"'
+                ? '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $value) . '"'
                 : $value;
 
             $pattern = "/^{$key}=.*/m";
             if (preg_match($pattern, $content)) {
-                $content = preg_replace($pattern, "{$key}={$escaped}", $content);
+                $content = preg_replace_callback($pattern, fn () => "{$key}={$escaped}", $content);
             } else {
                 $content = rtrim($content) . "\n{$key}={$escaped}\n";
             }

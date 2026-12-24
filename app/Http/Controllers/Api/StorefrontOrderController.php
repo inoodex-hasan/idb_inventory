@@ -20,6 +20,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class StorefrontOrderController extends Controller
@@ -47,28 +48,36 @@ class StorefrontOrderController extends Controller
             'customer_phone' => 'required|string|max:30',
             'customer_email' => 'nullable|email|max:255',
             'shipping_address' => 'nullable|array',
-            'items' => 'nullable|array',
+            'shipping_address.street' => 'nullable|string|max:500',
+            'shipping_address.city' => 'nullable|string|max:100',
+            'shipping_address.postal_code' => 'nullable|string|max:30',
+            'items' => 'nullable|array|max:50',
+            'items.*.product_id' => 'required_with:items|integer|exists:products,id',
+            'items.*.quantity' => 'required_with:items|integer|min:1|max:999',
             'cart_total' => 'nullable|numeric|min:0',
         ]);
 
         $teamId = $this->teamId();
+        $lookup = [
+            'team_id' => $teamId,
+            'customer_phone' => $validated['customer_phone'],
+            'status' => 'pending',
+        ];
+        if (!empty($validated['session_key'])) {
+            $lookup['session_key'] = $validated['session_key'];
+        }
 
-        $draft = IncompleteCheckout::withoutGlobalScopes()->updateOrCreate(
-            [
-                'team_id' => $teamId,
-                'customer_phone' => $validated['customer_phone'],
-                'status' => 'pending',
-            ],
-            [
-                'session_key' => $validated['session_key'] ?? null,
-                'customer_name' => $validated['customer_name'] ?? null,
-                'customer_email' => $validated['customer_email'] ?? null,
-                'shipping_address' => $validated['shipping_address'] ?? null,
-                'items' => $validated['items'] ?? null,
-                'cart_total' => $validated['cart_total'] ?? 0,
-                'ip_address' => $request->ip(),
-            ]
-        );
+        $attributes = array_filter([
+            'session_key' => $validated['session_key'] ?? null,
+            'customer_name' => $validated['customer_name'] ?? null,
+            'customer_email' => $validated['customer_email'] ?? null,
+            'shipping_address' => $validated['shipping_address'] ?? null,
+            'items' => $validated['items'] ?? null,
+            'cart_total' => $validated['cart_total'] ?? null,
+            'ip_address' => $request->ip(),
+        ], fn ($v) => $v !== null);
+
+        $draft = IncompleteCheckout::withoutGlobalScopes()->updateOrCreate($lookup, $attributes);
 
         return response()->json([
             'status' => 'saved',
@@ -166,13 +175,20 @@ class StorefrontOrderController extends Controller
                     }
                 }
 
-                $availableStock = (int) StockLevel::where('product_id', $product->id)
+                $stockRow = StockLevel::where('product_id', $product->id)
                     ->where('warehouse_id', $warehouseId)
-                    ->sum('quantity');
+                    ->lockForUpdate()
+                    ->first();
+
+                $availableStock = $stockRow
+                    ? max(0, (int) $stockRow->quantity - (int) ($stockRow->reserved_quantity ?? 0))
+                    : 0;
 
                 if ($availableStock < $item['quantity']) {
                     abort(422, "Insufficient stock for {$product->name}. Available: {$availableStock}.");
                 }
+
+                $stockRow->increment('reserved_quantity', (int) $item['quantity']);
 
                 if ((float) ($product->offer_percent ?? 0) > 0) {
                     $unitPrice = round($unitPrice * (1 - ((float) $product->offer_percent / 100)), 2);
@@ -291,8 +307,22 @@ class StorefrontOrderController extends Controller
         ], 201);
     }
 
-    private function formatTrackedOrder(SalesOrder $order): array
+    private function formatTrackedOrder(SalesOrder $order, bool $maskPii = false): array
     {
+        $customer = $order->customer;
+        $address = $order->shipping_address;
+
+        if ($maskPii && $customer) {
+            $phone = (string) ($customer->phone ?? '');
+            $customerData = [
+                'name' => $customer->name ? mb_substr($customer->name, 0, 1) . '***' : null,
+                'phone' => strlen($phone) >= 4 ? str_repeat('*', max(0, strlen($phone) - 4)) . substr($phone, -4) : null,
+            ];
+            $address = is_array($address) ? ['city' => $address['city'] ?? null] : null;
+        } else {
+            $customerData = $customer;
+        }
+
         return [
             'order_number' => $order->order_number,
             'order_tracking_code' => $order->order_tracking_code,
@@ -306,9 +336,9 @@ class StorefrontOrderController extends Controller
             'discount_amount' => (float) $order->discount_amount,
             'shipping_cost' => (float) $order->shipping_cost,
             'total_amount' => (float) $order->total_amount,
-            'shipping_address' => $order->shipping_address,
+            'shipping_address' => $address,
             'order_date' => $order->order_date,
-            'customer' => $order->customer,
+            'customer' => $customerData,
             'items' => $order->items->map(fn ($item) => [
                 'id' => $item->id,
                 'product_id' => $item->product_id,
@@ -333,7 +363,7 @@ class StorefrontOrderController extends Controller
             ->with(['items.product:id,name,slug,image', 'customer:id,name,phone,email'])
             ->firstOrFail();
 
-        return response()->json($this->formatTrackedOrder($order));
+        return response()->json($this->formatTrackedOrder($order, maskPii: true));
     }
 
     public function trackLookup(Request $request): JsonResponse
@@ -401,9 +431,15 @@ class StorefrontOrderController extends Controller
             'ship_country' => 'Bangladesh',
         ];
 
-        $response = Http::asForm()->post(config('sslcommerz.api_url'), $payload);
+        try {
+            $response = Http::timeout(10)->asForm()->post(config('sslcommerz.api_url'), $payload);
 
-        return $response->json('GatewayPageURL');
+            return $response->ok() ? $response->json('GatewayPageURL') : null;
+        } catch (\Throwable $e) {
+            Log::warning('SSLCommerz initiate failed', ['order' => $order->order_number, 'error' => $e->getMessage()]);
+
+            return null;
+        }
     }
 
     private function validateSslcommerzTransaction(string $valId, float $expectedAmount, string $expectedTranId): bool
@@ -414,12 +450,18 @@ class StorefrontOrderController extends Controller
             return false;
         }
 
-        $response = Http::get(config('sslcommerz.validation_url'), [
-            'val_id' => $valId,
-            'store_id' => $storeId,
-            'store_passwd' => $storePass,
-            'format' => 'json',
-        ]);
+        try {
+            $response = Http::timeout(10)->get(config('sslcommerz.validation_url'), [
+                'val_id' => $valId,
+                'store_id' => $storeId,
+                'store_passwd' => $storePass,
+                'format' => 'json',
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('SSLCommerz validation failed', ['tran_id' => $expectedTranId, 'error' => $e->getMessage()]);
+
+            return false;
+        }
 
         if (!$response->ok()) {
             return false;

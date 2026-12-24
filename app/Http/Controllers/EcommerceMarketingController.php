@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\AuthorizesEcommerce;
 use App\Models\Coupon;
 use App\Models\NewsletterSubscriber;
 use App\Models\StorefrontBanner;
@@ -11,13 +12,11 @@ use Inertia\Inertia;
 
 class EcommerceMarketingController extends Controller
 {
+    use AuthorizesEcommerce;
+
     private function authorizeAdmin(): void
     {
-        $user = Auth::user();
-        abort_unless(
-            $user->ownsTeam($user->currentTeam) || $user->hasRole(['owner', 'admin']) || $user->can('manage-products'),
-            403
-        );
+        $this->authorizeEcommerce('manage-products');
     }
 
     public function index()
