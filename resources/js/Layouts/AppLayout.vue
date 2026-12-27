@@ -108,7 +108,7 @@ const siteSettings = computed(() => page.props.site);
 const flash = computed(() => page.props.flash);
 const subscriptionNotice = computed(() => null);
 
-// Flash Alert 3-second Auto-Dismissal
+// Flash Alert Auto-Dismissal (re-triggers even on identical repeated messages)
 const showSuccess = ref(false);
 const showError = ref(false);
 const showWarning = ref(false);
@@ -116,37 +116,27 @@ let successTimer = null;
 let errorTimer = null;
 let warningTimer = null;
 
-watch(() => page.props.flash?.success, (val) => {
-    if (val) {
+watch(() => page.props.flash, (f) => {
+    if (f?.success) {
         showSuccess.value = true;
         if (successTimer) clearTimeout(successTimer);
-        successTimer = setTimeout(() => {
-            showSuccess.value = false;
-        }, 3000);
+        successTimer = setTimeout(() => { showSuccess.value = false; }, 3500);
     } else {
         showSuccess.value = false;
     }
-}, { immediate: true });
 
-watch(() => page.props.flash?.error, (val) => {
-    if (val) {
+    if (f?.error) {
         showError.value = true;
         if (errorTimer) clearTimeout(errorTimer);
-        errorTimer = setTimeout(() => {
-            showError.value = false;
-        }, 3000);
+        errorTimer = setTimeout(() => { showError.value = false; }, 6000);
     } else {
         showError.value = false;
     }
-}, { immediate: true });
 
-watch(() => page.props.flash?.warning, (val) => {
-    if (val) {
+    if (f?.warning) {
         showWarning.value = true;
         if (warningTimer) clearTimeout(warningTimer);
-        warningTimer = setTimeout(() => {
-            showWarning.value = false;
-        }, 3000);
+        warningTimer = setTimeout(() => { showWarning.value = false; }, 5000);
     } else {
         showWarning.value = false;
     }
@@ -1550,99 +1540,101 @@ onUnmounted(() => {
                 </div>
             </Transition>
 
-            <!-- Flash Alert Messages (3-Second Smooth Fade Away) -->
-            <Transition
-                enter-active-class="transition duration-300 ease-out"
-                enter-from-class="opacity-0 -translate-y-2"
-                enter-to-class="opacity-100 translate-y-0"
-                leave-active-class="transition duration-500 ease-in"
-                leave-from-class="opacity-100 translate-y-0"
-                leave-to-class="opacity-0 -translate-y-2"
-            >
-                <div 
-                    v-if="showSuccess && flash?.success" 
-                    class="mx-4 md:mx-8 mt-4 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center justify-between shadow-sm"
+            <!-- Floating Flash Toasts (always visible regardless of scroll) -->
+            <div class="fixed top-4 right-4 z-[9999] w-[calc(100vw-2rem)] max-w-md space-y-2 pointer-events-none">
+                <Transition
+                    enter-active-class="transition duration-300 ease-out"
+                    enter-from-class="opacity-0 -translate-y-2"
+                    enter-to-class="opacity-100 translate-y-0"
+                    leave-active-class="transition duration-300 ease-in"
+                    leave-from-class="opacity-100 translate-y-0"
+                    leave-to-class="opacity-0 -translate-y-2"
                 >
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        <span class="truncate">{{ flash.success }}</span>
-                    </div>
-                    <button 
-                        type="button" 
-                        @click="showSuccess = false" 
-                        class="p-1 rounded-lg hover:bg-emerald-100 text-emerald-600 hover:text-emerald-900 transition-colors ml-3 shrink-0"
-                        aria-label="Dismiss alert"
+                    <div 
+                        v-if="showSuccess && flash?.success" 
+                        class="pointer-events-auto p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-start justify-between shadow-lg"
                     >
-                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                    </button>
-                </div>
-            </Transition>
+                        <div class="flex items-start gap-2.5 min-w-0">
+                            <svg class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span class="break-words">{{ flash.success }}</span>
+                        </div>
+                        <button 
+                            type="button" 
+                            @click="showSuccess = false" 
+                            class="p-1 rounded-lg hover:bg-emerald-100 text-emerald-600 hover:text-emerald-900 transition-colors ml-3 shrink-0"
+                            aria-label="Dismiss alert"
+                        >
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                </Transition>
 
-            <Transition
-                enter-active-class="transition duration-300 ease-out"
-                enter-from-class="opacity-0 -translate-y-2"
-                enter-to-class="opacity-100 translate-y-0"
-                leave-active-class="transition duration-500 ease-in"
-                leave-from-class="opacity-100 translate-y-0"
-                leave-to-class="opacity-0 -translate-y-2"
-            >
-                <div 
-                    v-if="showError && flash?.error" 
-                    class="mx-4 md:mx-8 mt-4 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-center justify-between shadow-sm"
+                <Transition
+                    enter-active-class="transition duration-300 ease-out"
+                    enter-from-class="opacity-0 -translate-y-2"
+                    enter-to-class="opacity-100 translate-y-0"
+                    leave-active-class="transition duration-300 ease-in"
+                    leave-from-class="opacity-100 translate-y-0"
+                    leave-to-class="opacity-0 -translate-y-2"
                 >
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <svg class="w-5 h-5 text-rose-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        <span class="truncate">{{ flash.error }}</span>
-                    </div>
-                    <button 
-                        type="button" 
-                        @click="showError = false" 
-                        class="p-1 rounded-lg hover:bg-rose-100 text-rose-600 hover:text-rose-900 transition-colors ml-3 shrink-0"
-                        aria-label="Dismiss alert"
+                    <div 
+                        v-if="showError && flash?.error" 
+                        class="pointer-events-auto p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-start justify-between shadow-lg"
                     >
-                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                    </button>
-                </div>
-            </Transition>
+                        <div class="flex items-start gap-2.5 min-w-0">
+                            <svg class="w-5 h-5 text-rose-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span class="break-words">{{ flash.error }}</span>
+                        </div>
+                        <button 
+                            type="button" 
+                            @click="showError = false" 
+                            class="p-1 rounded-lg hover:bg-rose-100 text-rose-600 hover:text-rose-900 transition-colors ml-3 shrink-0"
+                            aria-label="Dismiss alert"
+                        >
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                </Transition>
 
-            <Transition
-                enter-active-class="transition duration-300 ease-out"
-                enter-from-class="opacity-0 -translate-y-2"
-                enter-to-class="opacity-100 translate-y-0"
-                leave-active-class="transition duration-500 ease-in"
-                leave-from-class="opacity-100 translate-y-0"
-                leave-to-class="opacity-0 -translate-y-2"
-            >
-                <div 
-                    v-if="showWarning && flash?.warning" 
-                    class="mx-4 md:mx-8 mt-4 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm flex items-center justify-between shadow-sm"
+                <Transition
+                    enter-active-class="transition duration-300 ease-out"
+                    enter-from-class="opacity-0 -translate-y-2"
+                    enter-to-class="opacity-100 translate-y-0"
+                    leave-active-class="transition duration-300 ease-in"
+                    leave-from-class="opacity-100 translate-y-0"
+                    leave-to-class="opacity-0 -translate-y-2"
                 >
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <svg class="w-5 h-5 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                        </svg>
-                        <span class="truncate">{{ flash.warning }}</span>
-                    </div>
-                    <button 
-                        type="button" 
-                        @click="showWarning = false" 
-                        class="p-1 rounded-lg hover:bg-amber-100 text-amber-600 hover:text-amber-900 transition-colors ml-3 shrink-0"
-                        aria-label="Dismiss alert"
+                    <div 
+                        v-if="showWarning && flash?.warning" 
+                        class="pointer-events-auto p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm flex items-start justify-between shadow-lg"
                     >
-                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                    </button>
-                </div>
-            </Transition>
+                        <div class="flex items-start gap-2.5 min-w-0">
+                            <svg class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            </svg>
+                            <span class="break-words">{{ flash.warning }}</span>
+                        </div>
+                        <button 
+                            type="button" 
+                            @click="showWarning = false" 
+                            class="p-1 rounded-lg hover:bg-amber-100 text-amber-600 hover:text-amber-900 transition-colors ml-3 shrink-0"
+                            aria-label="Dismiss alert"
+                        >
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                </Transition>
+            </div>
 
             <!-- Page Body -->
             <main class="flex-1 p-4 md:p-8 min-w-0 w-full">
