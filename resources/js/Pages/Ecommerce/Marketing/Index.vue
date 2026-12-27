@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
+import { Image as ImageIcon, Tag, Zap, Mail, MessageSquare, Star, FileText } from 'lucide-vue-next';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ActionDropdown from '@/Components/ActionDropdown.vue';
 import Modal from '@/Components/Modal.vue';
@@ -315,14 +316,14 @@ const deleteFlash = (id) => router.delete(route('ecommerce.marketing.flash-sales
         </template>
 
         <div class="space-y-6">
-            <div class="flex gap-2 border-b border-slate-200 pb-2">
-                <button @click="activeTab = 'banners'" class="px-4 py-1.5 rounded-lg text-xs font-bold" :class="activeTab === 'banners' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'">Banners</button>
-                <button @click="activeTab = 'coupons'" class="px-4 py-1.5 rounded-lg text-xs font-bold" :class="activeTab === 'coupons' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'">Coupons</button>
-                <button @click="activeTab = 'flash_sales'" class="px-4 py-1.5 rounded-lg text-xs font-bold" :class="activeTab === 'flash_sales' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'">Flash Sales ({{ flashSales?.length || 0 }})</button>
-                <button @click="activeTab = 'subscribers'" class="px-4 py-1.5 rounded-lg text-xs font-bold" :class="activeTab === 'subscribers' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'">Newsletter ({{ subscribers.length }})</button>
-                <button @click="activeTab = 'messages'" class="px-4 py-1.5 rounded-lg text-xs font-bold" :class="activeTab === 'messages' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'">Messages ({{ messages?.length || 0 }})</button>
-                <button @click="activeTab = 'reviews'" class="px-4 py-1.5 rounded-lg text-xs font-bold" :class="activeTab === 'reviews' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'">Reviews ({{ reviews?.length || 0 }})</button>
-                <button @click="activeTab = 'pages'" class="px-4 py-1.5 rounded-lg text-xs font-bold" :class="activeTab === 'pages' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'">Storefront Pages</button>
+            <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+                <button @click="activeTab = 'banners'" class="px-4 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5" :class="activeTab === 'banners' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'"><ImageIcon class="w-3.5 h-3.5" /><span>Banners</span></button>
+                <button @click="activeTab = 'coupons'" class="px-4 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5" :class="activeTab === 'coupons' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'"><Tag class="w-3.5 h-3.5" /><span>Coupons</span></button>
+                <button @click="activeTab = 'flash_sales'" class="px-4 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5" :class="activeTab === 'flash_sales' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'"><Zap class="w-3.5 h-3.5" /><span>Flash Sales ({{ flashSales?.length || 0 }})</span></button>
+                <button @click="activeTab = 'subscribers'" class="px-4 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5" :class="activeTab === 'subscribers' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'"><Mail class="w-3.5 h-3.5" /><span>Newsletter ({{ subscribers.length }})</span></button>
+                <button @click="activeTab = 'messages'" class="px-4 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5" :class="activeTab === 'messages' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'"><MessageSquare class="w-3.5 h-3.5" /><span>Messages ({{ messages?.length || 0 }})</span></button>
+                <button @click="activeTab = 'reviews'" class="px-4 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5" :class="activeTab === 'reviews' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'"><Star class="w-3.5 h-3.5" /><span>Reviews ({{ reviews?.length || 0 }})</span></button>
+                <button @click="activeTab = 'pages'" class="px-4 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5" :class="activeTab === 'pages' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'"><FileText class="w-3.5 h-3.5" /><span>Storefront Pages</span></button>
             </div>
 
             <!-- Banners Tab -->
@@ -404,9 +405,11 @@ const deleteFlash = (id) => router.delete(route('ecommerce.marketing.flash-sales
                                     <ActionDropdown>
                                         <div class="p-1 space-y-0.5 text-left">
                                             <button type="button" @click="startEditBanner(b)" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg">
+                                                <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                                                 <span>Edit Banner</span>
                                             </button>
                                             <button type="button" @click="deleteBanner(b.id)" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg">
+                                                <svg class="w-4 h-4 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                                                 <span>Delete Banner</span>
                                             </button>
                                         </div>
@@ -523,9 +526,11 @@ const deleteFlash = (id) => router.delete(route('ecommerce.marketing.flash-sales
                                     <ActionDropdown>
                                         <div class="p-1 space-y-0.5 text-left">
                                             <button type="button" @click="startEditCoupon(c)" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg">
+                                                <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                                                 <span>Edit Coupon</span>
                                             </button>
                                             <button type="button" @click="deleteCoupon(c.id)" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg">
+                                                <svg class="w-4 h-4 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                                                 <span>Delete Coupon</span>
                                             </button>
                                         </div>
@@ -652,9 +657,11 @@ const deleteFlash = (id) => router.delete(route('ecommerce.marketing.flash-sales
                                     <ActionDropdown>
                                         <div class="p-1 space-y-0.5 text-left">
                                             <button type="button" @click="startEditFlash(fs)" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg">
+                                                <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                                                 <span>Edit Flash Sale</span>
                                             </button>
                                             <button type="button" @click="deleteFlash(fs.id)" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg">
+                                                <svg class="w-4 h-4 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                                                 <span>Delete Flash Sale</span>
                                             </button>
                                         </div>
@@ -719,15 +726,19 @@ const deleteFlash = (id) => router.delete(route('ecommerce.marketing.flash-sales
                                 <ActionDropdown>
                                     <div class="p-1 space-y-0.5 text-left">
                                         <button type="button" @click="updateMessageStatus(m.id, 'read')" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg">
+                                            <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 19v-8.93a2 2 0 01.89-1.664l7-4.666a2 2 0 012.22 0l7 4.666A2 2 0 0121 10.07V19M3 19a2 2 0 002 2h14a2 2 0 002-2M3 19l6.75-4.5M21 19l-6.75-4.5M3 10l6.75 4.5M21 10l-6.75 4.5" /></svg>
                                             <span>Mark as Read</span>
                                         </button>
                                         <button type="button" @click="updateMessageStatus(m.id, 'replied')" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50 rounded-lg">
+                                            <svg class="w-4 h-4 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
                                             <span>Mark as Replied</span>
                                         </button>
                                         <a :href="`mailto:${m.email}?subject=${encodeURIComponent('Re: ' + m.subject)}`" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-indigo-700 hover:bg-indigo-50 rounded-lg">
+                                            <svg class="w-4 h-4 text-indigo-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" /></svg>
                                             <span>Reply via Email</span>
                                         </a>
                                         <button type="button" @click="deleteMessage(m.id)" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg">
+                                            <svg class="w-4 h-4 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                                             <span>Delete</span>
                                         </button>
                                     </div>
@@ -773,9 +784,11 @@ const deleteFlash = (id) => router.delete(route('ecommerce.marketing.flash-sales
                                 <ActionDropdown>
                                     <div class="p-1 space-y-0.5 text-left">
                                         <button type="button" @click="toggleReview(r.id)" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50 rounded-lg">
+                                            <svg class="w-4 h-4 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
                                             <span>{{ r.is_approved ? 'Hide Review' : 'Approve Review' }}</span>
                                         </button>
                                         <button type="button" @click="deleteReview(r.id)" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg">
+                                            <svg class="w-4 h-4 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                                             <span>Delete Review</span>
                                         </button>
                                     </div>

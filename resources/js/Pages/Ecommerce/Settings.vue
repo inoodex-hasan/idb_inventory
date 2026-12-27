@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ActionDropdown from '@/Components/ActionDropdown.vue';
-import { Phone, MessageCircle, Trash2, ShieldBan } from 'lucide-vue-next';
+import { Phone, MessageCircle, Trash2, ShieldBan, Settings, CreditCard, Truck, ShieldAlert, ShieldCheck, ShoppingCart } from 'lucide-vue-next';
 
 const props = defineProps({
     warehouses: Array,
@@ -15,13 +15,13 @@ const props = defineProps({
 const activeTab = ref('general');
 
 const tabs = [
-    { id: 'general', label: 'General & Shipping' },
-    { id: 'payments', label: 'Payments' },
-    { id: 'couriers', label: 'Couriers' },
-    { id: 'fraud', label: 'Fraud Check' },
-    { id: 'guard', label: 'Checkout Guard' },
-    { id: 'blocked', label: `Blocked Customers (${props.blocked?.length || 0})` },
-    { id: 'incomplete', label: `Incomplete Checkouts (${props.incompleteCheckouts?.length || 0})` },
+    { id: 'general', label: 'General & Shipping', icon: Settings },
+    { id: 'payments', label: 'Payments', icon: CreditCard },
+    { id: 'couriers', label: 'Couriers', icon: Truck },
+    { id: 'fraud', label: 'Fraud Check', icon: ShieldAlert },
+    { id: 'guard', label: 'Checkout Guard', icon: ShieldCheck },
+    { id: 'blocked', label: `Blocked Customers (${props.blocked?.length || 0})`, icon: ShieldBan },
+    { id: 'incomplete', label: `Incomplete Checkouts (${props.incompleteCheckouts?.length || 0})`, icon: ShoppingCart },
 ];
 
 const form = useForm({
@@ -106,11 +106,12 @@ const removeIncomplete = (item) => {
                     v-for="tab in tabs"
                     :key="tab.id"
                     type="button"
-                    class="px-3.5 py-2 text-xs font-bold rounded-xl transition"
+                    class="px-3.5 py-2 text-xs font-bold rounded-xl transition inline-flex items-center gap-1.5"
                     :class="activeTab === tab.id ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'"
                     @click="activeTab = tab.id"
                 >
-                    {{ tab.label }}
+                    <component :is="tab.icon" class="w-3.5 h-3.5" />
+                    <span>{{ tab.label }}</span>
                 </button>
             </div>
 

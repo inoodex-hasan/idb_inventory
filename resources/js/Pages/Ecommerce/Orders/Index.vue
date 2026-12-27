@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
+import { LayoutList, Clock, CheckCircle2, Truck, PackageCheck, XCircle } from 'lucide-vue-next';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ActionDropdown from '@/Components/ActionDropdown.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
@@ -14,6 +15,15 @@ const props = defineProps({
 
 const search = ref(props.filters?.search || '');
 const activeStatus = ref(props.filters?.status || '');
+
+const statusTabs = [
+    { key: '', label: 'All', icon: LayoutList },
+    { key: 'draft', label: 'Pending', icon: Clock },
+    { key: 'confirmed', label: 'Confirmed', icon: CheckCircle2 },
+    { key: 'dispatched', label: 'Dispatched', icon: Truck },
+    { key: 'completed', label: 'Completed', icon: PackageCheck },
+    { key: 'cancelled', label: 'Cancelled', icon: XCircle },
+];
 
 const applyFilters = (status = activeStatus.value) => {
     activeStatus.value = status;
@@ -98,13 +108,14 @@ const checkFraud = async (order) => {
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap gap-2">
                     <button
-                        v-for="(label, key) in { '': 'All', draft: 'Pending', confirmed: 'Confirmed', dispatched: 'Dispatched', completed: 'Completed', cancelled: 'Cancelled' }"
-                        :key="key"
-                        @click="applyFilters(key)"
-                        class="px-3 py-1.5 rounded-xl text-xs font-bold transition"
-                        :class="activeStatus === key ? 'bg-indigo-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'"
+                        v-for="tab in statusTabs"
+                        :key="tab.key"
+                        @click="applyFilters(tab.key)"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold transition inline-flex items-center gap-1.5"
+                        :class="activeStatus === tab.key ? 'bg-indigo-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'"
                     >
-                        {{ label }} ({{ counts?.[key || 'all'] ?? 0 }})
+                        <component :is="tab.icon" class="w-3.5 h-3.5" />
+                        <span>{{ tab.label }} ({{ counts?.[tab.key || 'all'] ?? 0 }})</span>
                     </button>
                 </div>
                 <form @submit.prevent="applyFilters(activeStatus)" class="flex gap-2">
@@ -209,21 +220,27 @@ const checkFraud = async (order) => {
                                 <ActionDropdown>
                                     <div class="p-1 space-y-0.5 text-left">
                                         <a v-if="order.customer?.phone" :href="`tel:${order.customer.phone}`" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg">
+                                            <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
                                             <span>Call Customer</span>
                                         </a>
                                         <a v-if="order.customer?.phone" :href="`https://wa.me/${order.customer.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Order ' + order.order_number)}`" target="_blank" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50 rounded-lg">
+                                            <svg class="w-4 h-4 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
                                             <span>WhatsApp</span>
                                         </a>
                                         <button type="button" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg" @click="() => { const n = prompt('Order Note:', order.notes || ''); if (n !== null) router.post(route('ecommerce.orders.note', order.id), { notes: n }, { preserveScroll: true }); }">
+                                            <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                                             <span>Edit Note</span>
                                         </button>
                                         <button v-if="order.status === 'draft'" type="button" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-indigo-700 hover:bg-indigo-50 rounded-lg" @click="confirmOrder(order.id)">
+                                            <svg class="w-4 h-4 text-indigo-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
                                             <span>Confirm Order</span>
                                         </button>
                                         <button v-if="order.status === 'confirmed'" type="button" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50 rounded-lg" @click="dispatchOrder(order.id)">
+                                            <svg class="w-4 h-4 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" /></svg>
                                             <span>Dispatch Order</span>
                                         </button>
                                         <button v-if="['draft', 'confirmed'].includes(order.status)" type="button" class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg" @click="cancelOrder(order.id)">
+                                            <svg class="w-4 h-4 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
                                             <span>Cancel Order</span>
                                         </button>
                                     </div>
