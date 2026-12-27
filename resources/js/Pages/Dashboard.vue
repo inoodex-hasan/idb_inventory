@@ -674,28 +674,28 @@ const totalOrdersInStatus = computed(() => {
                         <div 
                             v-for="m in recentStockMovements" 
                             :key="m.id" 
-                            class="p-2.5 rounded-xl border border-slate-100 hover:bg-slate-50 text-xs flex items-center justify-between"
+                            class="p-2.5 rounded-xl border border-slate-100 hover:bg-slate-50 text-xs flex items-center justify-between gap-3"
                         >
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-2.5 min-w-0">
                                 <span 
-                                    class="w-6 h-6 rounded-lg flex items-center justify-center font-bold text-[10px]"
-                                    :class="m.type === 'in' ? 'bg-emerald-100 text-emerald-700' : (m.type === 'out' ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700')"
+                                    class="px-2 py-1 rounded-lg flex items-center justify-center font-bold text-[10px] uppercase whitespace-nowrap shrink-0"
+                                    :class="m.type === 'in' ? 'bg-emerald-100 text-emerald-700' : (m.type === 'out' ? 'bg-rose-100 text-rose-700' : (m.type === 'adjustment' ? 'bg-amber-100 text-amber-700' : 'bg-indigo-100 text-indigo-700'))"
                                 >
-                                    {{ m.type.toUpperCase() }}
+                                    {{ (m.type || '').replace(/_/g, ' ') }}
                                 </span>
-                                <div>
-                                    <div class="font-semibold text-slate-800">{{ m.product?.name }}</div>
-                                    <div class="text-[10px] text-slate-400">{{ m.warehouse?.name }} &bull; {{ m.reason || t('Ledger entry') }} &bull; {{ formatRelative(m.created_at) }}</div>
+                                <div class="min-w-0">
+                                    <div class="font-semibold text-slate-800 truncate">{{ m.product?.name }}</div>
+                                    <div class="text-[10px] text-slate-400 truncate">{{ m.warehouse?.name }} &bull; {{ m.reason || t('Ledger entry') }} &bull; {{ formatRelative(m.created_at) }}</div>
                                 </div>
                             </div>
-                            <div class="text-right font-mono">
+                            <div class="text-right font-mono shrink-0">
                                 <span 
                                     class="font-bold"
-                                    :class="m.quantity_change > 0 ? 'text-emerald-600' : 'text-rose-600'"
+                                    :class="m.type === 'out' || Number(m.quantity) < 0 ? 'text-rose-600' : (m.type === 'in' || Number(m.quantity) > 0 ? 'text-emerald-600' : 'text-slate-700')"
                                 >
-                                    {{ m.quantity_change > 0 ? '+' : '' }}{{ m.quantity_change }}
+                                    {{ (m.type === 'in' && Number(m.quantity) > 0) ? '+' : (m.type === 'out' && Number(m.quantity) > 0 ? '-' : (Number(m.quantity) > 0 && m.type === 'adjustment' ? '+' : '')) }}{{ Number(m.quantity).toLocaleString() }}
                                 </span>
-                                <span class="text-[10px] text-slate-400 block">{{ t('After') }}: {{ m.quantity_after }}</span>
+                                <span v-if="m.product?.unit" class="text-[10px] text-slate-400 block uppercase">{{ m.product.unit }}</span>
                             </div>
                         </div>
                         <div v-if="!recentStockMovements || recentStockMovements.length === 0" class="text-center py-6 text-slate-400 text-xs">

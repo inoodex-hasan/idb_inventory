@@ -18,33 +18,11 @@ class EcommerceProtectionController extends Controller
         $this->authorizeEcommerce('manage-orders');
     }
 
-    public function incompleteCheckouts(Request $request)
+    public function incompleteCheckouts()
     {
         $this->authorizeAdmin();
-        $teamId = Auth::user()->current_team_id;
-        $status = $request->input('status');
-        $search = trim((string) $request->input('search', ''));
 
-        $query = IncompleteCheckout::where('team_id', $teamId)->latest('id');
-
-        if ($status) {
-            $query->where('status', $status);
-        }
-
-        if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('customer_phone', 'like', "%{$search}%")
-                    ->orWhere('customer_name', 'like', "%{$search}%");
-            });
-        }
-
-        return Inertia::render('Ecommerce/IncompleteCheckouts', [
-            'checkouts' => $query->paginate(20)->withQueryString(),
-            'filters' => [
-                'status' => $status,
-                'search' => $search,
-            ],
-        ]);
+        return redirect()->route('ecommerce.settings.index');
     }
 
     public function updateIncompleteStatus(Request $request, IncompleteCheckout $incompleteCheckout)
@@ -71,30 +49,11 @@ class EcommerceProtectionController extends Controller
         return back()->with('success', 'Incomplete checkout deleted.');
     }
 
-    public function blockedCustomers(Request $request)
+    public function blockedCustomers()
     {
         $this->authorizeAdmin();
-        $teamId = Auth::user()->current_team_id;
-        $search = trim((string) $request->input('search', ''));
 
-        $query = BlockedCustomer::with('blocker:id,name')
-            ->where('team_id', $teamId)
-            ->latest('id');
-
-        if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('phone', 'like', "%{$search}%")
-                    ->orWhere('ip_address', 'like', "%{$search}%")
-                    ->orWhere('reason', 'like', "%{$search}%");
-            });
-        }
-
-        return Inertia::render('Ecommerce/BlockedCustomers', [
-            'blocked' => $query->paginate(20)->withQueryString(),
-            'filters' => [
-                'search' => $search,
-            ],
-        ]);
+        return redirect()->route('ecommerce.settings.index');
     }
 
     public function storeBlockedCustomer(Request $request)

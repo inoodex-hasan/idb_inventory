@@ -264,6 +264,9 @@ Route::middleware([
 
     // E-Commerce Admin Module
     Route::get('/ecommerce/orders', [EcommerceOrderController::class, 'index'])->name('ecommerce.orders.index');
+    Route::post('/ecommerce/orders/bulk-confirm', [EcommerceOrderController::class, 'bulkConfirm'])->name('ecommerce.orders.bulk-confirm');
+    Route::post('/ecommerce/orders/bulk-courier', [EcommerceOrderController::class, 'bulkCourier'])->name('ecommerce.orders.bulk-courier');
+    Route::get('/ecommerce/orders/bulk-labels', [EcommerceOrderController::class, 'bulkLabels'])->name('ecommerce.orders.bulk-labels');
     Route::post('/ecommerce/orders/{order}/confirm', [EcommerceOrderController::class, 'confirm'])->name('ecommerce.orders.confirm');
     Route::post('/ecommerce/orders/{order}/note', [EcommerceOrderController::class, 'updateNote'])->name('ecommerce.orders.note');
     Route::post('/ecommerce/orders/{order}/dispatch', [EcommerceOrderController::class, 'dispatch'])->name('ecommerce.orders.dispatch');
@@ -292,6 +295,9 @@ Route::middleware([
     Route::delete('/ecommerce/marketing/messages/{contactMessage}', [EcommerceMarketingController::class, 'destroyMessage'])->name('ecommerce.marketing.messages.destroy');
     Route::post('/ecommerce/marketing/reviews/{review}/toggle', [EcommerceMarketingController::class, 'toggleReviewApproval'])->name('ecommerce.marketing.reviews.toggle');
     Route::delete('/ecommerce/marketing/reviews/{review}', [EcommerceMarketingController::class, 'destroyReview'])->name('ecommerce.marketing.reviews.destroy');
+    Route::post('/ecommerce/marketing/flash-sales', [EcommerceMarketingController::class, 'storeFlashSale'])->name('ecommerce.marketing.flash-sales.store');
+    Route::post('/ecommerce/marketing/flash-sales/{flashSale}', [EcommerceMarketingController::class, 'updateFlashSale'])->name('ecommerce.marketing.flash-sales.update');
+    Route::delete('/ecommerce/marketing/flash-sales/{flashSale}', [EcommerceMarketingController::class, 'destroyFlashSale'])->name('ecommerce.marketing.flash-sales.destroy');
 
     // E-Commerce Protection & Recovery
     Route::get('/ecommerce/incomplete-checkouts', [EcommerceProtectionController::class, 'incompleteCheckouts'])->name('ecommerce.incomplete-checkouts.index');

@@ -7,6 +7,7 @@ use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
@@ -182,6 +183,22 @@ class Product extends Model
     public function serials(): HasMany
     {
         return $this->hasMany(ProductSerial::class);
+    }
+
+    public function relatedProducts(): BelongsToMany
+    {
+        return $this->belongsToMany(self::class, 'product_relations', 'product_id', 'related_product_id')
+            ->wherePivot('type', 'related')
+            ->withPivot(['type', 'sort_order'])
+            ->orderBy('product_relations.sort_order');
+    }
+
+    public function upsellProducts(): BelongsToMany
+    {
+        return $this->belongsToMany(self::class, 'product_relations', 'product_id', 'related_product_id')
+            ->wherePivot('type', 'upsell')
+            ->withPivot(['type', 'sort_order'])
+            ->orderBy('product_relations.sort_order');
     }
 
     /**

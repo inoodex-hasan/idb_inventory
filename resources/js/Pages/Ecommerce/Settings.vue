@@ -28,6 +28,7 @@ const form = useForm({
     ecommerce_warehouse_id: props.settings?.ecommerce_warehouse_id || '',
     ecommerce_cod_enabled: Boolean(props.settings?.ecommerce_cod_enabled),
     ecommerce_shipping_inside: props.settings?.ecommerce_shipping_inside ?? 60,
+    ecommerce_shipping_sub_dhaka: props.settings?.ecommerce_shipping_sub_dhaka ?? 90,
     ecommerce_shipping_outside: props.settings?.ecommerce_shipping_outside ?? 120,
     ecommerce_free_shipping_threshold: props.settings?.ecommerce_free_shipping_threshold ?? 0,
     ecommerce_store_announcement: props.settings?.ecommerce_store_announcement || '',
@@ -47,6 +48,7 @@ const form = useForm({
     redx_access_token: props.settings?.redx_access_token || '',
     fraud_check_api_url: props.settings?.fraud_check_api_url || 'https://bdcourier.com/api/courier-check',
     fraud_check_api_key: props.settings?.fraud_check_api_key || '',
+    courier_webhook_secret: props.settings?.courier_webhook_secret || '',
 });
 
 const blockForm = useForm({
@@ -136,6 +138,10 @@ const removeIncomplete = (item) => {
                             <input v-model="form.ecommerce_shipping_inside" type="number" min="0" step="0.01" required class="w-full rounded-xl border-slate-300 text-sm" />
                         </div>
                         <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Shipping (Sub-Dhaka)</label>
+                            <input v-model="form.ecommerce_shipping_sub_dhaka" type="number" min="0" step="0.01" class="w-full rounded-xl border-slate-300 text-sm" />
+                        </div>
+                        <div>
                             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Shipping (Outside City)</label>
                             <input v-model="form.ecommerce_shipping_outside" type="number" min="0" step="0.01" required class="w-full rounded-xl border-slate-300 text-sm" />
                         </div>
@@ -208,6 +214,11 @@ const removeIncomplete = (item) => {
                         <div>
                             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">RedX Access Token</label>
                             <input v-model="form.redx_access_token" type="password" class="w-full rounded-xl border-slate-300 text-sm font-mono" />
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Courier Webhook Secret (for auto status updates)</label>
+                            <input v-model="form.courier_webhook_secret" type="password" placeholder="Set a strong secret token" class="w-full rounded-xl border-slate-300 text-sm font-mono" />
+                            <p class="text-[11px] text-slate-500 mt-1">Webhook URL: <code>/api/v1/webhooks/courier/{steadfast|pathao|redx}</code> with header <code>X-Webhook-Secret</code> or <code>?secret=...</code></p>
                         </div>
                     </div>
                 </div>

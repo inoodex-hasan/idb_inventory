@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ActionDropdown from '@/Components/ActionDropdown.vue';
@@ -29,6 +29,35 @@ const cancelOrder = (id) => {
     if (confirm('Cancel this online order and release reserved stock?')) {
         router.post(route('ecommerce.orders.cancel', id), {}, { preserveScroll: true });
     }
+};
+
+const selectedIds = ref([]);
+const bulkCourierProvider = ref('steadfast');
+const allSelected = computed(() => props.orders?.data?.length > 0 && props.orders.data.every((o) => selectedIds.value.includes(o.id)));
+const toggleSelectAll = () => {
+    if (allSelected.value) {
+        selectedIds.value = [];
+    } else {
+        selectedIds.value = (props.orders?.data || []).map((o) => o.id);
+    }
+};
+const bulkConfirm = () => {
+    if (!selectedIds.value.length) return;
+    router.post(route('ecommerce.orders.bulk-confirm'), { ids: selectedIds.value }, {
+        preserveScroll: true,
+        onSuccess: () => { selectedIds.value = []; },
+    });
+};
+const bulkSendCourier = () => {
+    if (!selectedIds.value.length) return;
+    router.post(route('ecommerce.orders.bulk-courier'), { ids: selectedIds.value, provider: bulkCourierProvider.value }, {
+        preserveScroll: true,
+        onSuccess: () => { selectedIds.value = []; },
+    });
+};
+const printBulkLabels = () => {
+    if (!selectedIds.value.length) return;
+    window.open(route('ecommerce.orders.bulk-labels', { ids: selectedIds.value.join(',') }), '_blank');
 };
 
 const selectedCourier = ref({});
@@ -84,10 +113,28 @@ const checkFraud = async (order) => {
                 </form>
             </div>
 
+            <div v-if="selectedIds.length > 0" class="flex flex-wrap items-center justify-between gap-3 bg-indigo-50 border border-indigo-200 rounded-2xl px-4 py-3">
+                <div class="text-xs font-bold text-indigo-900">{{ selectedIds.length }} order(s) selected</div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" @click="bulkConfirm" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Confirm Selected</button>
+                    <div class="flex items-center gap-1">
+                        <select v-model="bulkCourierProvider" class="rounded-lg border-indigo-200 text-xs py-1">
+                            <option value="steadfast">Steadfast</option>
+                            <option value="pathao">Pathao</option>
+                            <option value="redx">RedX</option>
+                        </select>
+                        <button type="button" @click="bulkSendCourier" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold hover:bg-slate-900">Send to Courier</button>
+                    </div>
+                    <button type="button" @click="printBulkLabels" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50">Print Labels</button>
+                    <button type="button" @click="selectedIds = []" class="px-2 py-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800">Clear</button>
+                </div>
+            </div>
+
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-x-auto">
                 <table class="w-full text-left text-xs sm:text-sm">
                     <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
                         <tr>
+                            <th class="px-4 py-3 w-8"><input type="checkbox" :checked="allSelected" @change="toggleSelectAll" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" /></th>
                             <th class="px-4 py-3">Order #</th>
                             <th class="px-4 py-3">Customer</th>
                             <th class="px-4 py-3">Payment</th>
@@ -99,6 +146,7 @@ const checkFraud = async (order) => {
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         <tr v-for="order in orders.data" :key="order.id" class="hover:bg-slate-50/50">
+                            <td class="px-4 py-3"><input type="checkbox" :value="order.id" v-model="selectedIds" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" /></td>
                             <td class="px-4 py-3 font-bold text-slate-900">
                                 {{ order.order_number }}
                                 <div v-if="order.order_tracking_code" class="text-[11px] font-mono text-slate-400">{{ order.order_tracking_code }}</div>
@@ -183,7 +231,7 @@ const checkFraud = async (order) => {
                             </td>
                         </tr>
                         <tr v-if="!orders.data?.length">
-                            <td colspan="7" class="px-4 py-10 text-center text-slate-400 text-sm">No online orders yet.</td>
+                            <td colspan="8" class="px-4 py-10 text-center text-slate-400 text-sm">No online orders yet.</td>
                         </tr>
                     </tbody>
                 </table>

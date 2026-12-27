@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\AuthorizesEcommerce;
 use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -10,11 +11,12 @@ use Inertia\Inertia;
 
 class EcommerceCatalogController extends Controller
 {
+    use AuthorizesEcommerce;
+
     public function index(Request $request)
     {
+        $this->authorizeEcommerce('manage-products');
         $user = Auth::user();
-        $team = $user->currentTeam;
-        abort_unless($user->ownsTeam($team) || $user->hasRole(['owner', 'admin']) || $user->can('manage-products'), 403);
         $teamId = $user->current_team_id;
         $search = trim((string) $request->input('search', ''));
         $filter = $request->input('filter'); // published, unpublished, featured
@@ -51,8 +53,8 @@ class EcommerceCatalogController extends Controller
 
     public function togglePublish(Product $product)
     {
+        $this->authorizeEcommerce('manage-products');
         $user = Auth::user();
-        abort_unless($user->ownsTeam($user->currentTeam) || $user->hasRole(['owner', 'admin']) || $user->can('manage-products'), 403);
         abort_if($product->team_id !== $user->current_team_id, 403);
         $updates = ['is_published' => !$product->is_published];
         if (!$product->slug) {
@@ -65,8 +67,8 @@ class EcommerceCatalogController extends Controller
 
     public function toggleFeatured(Product $product)
     {
+        $this->authorizeEcommerce('manage-products');
         $user = Auth::user();
-        abort_unless($user->ownsTeam($user->currentTeam) || $user->hasRole(['owner', 'admin']) || $user->can('manage-products'), 403);
         abort_if($product->team_id !== $user->current_team_id, 403);
         $product->update(['featured' => !$product->featured]);
         return back()->with('success', "{$product->name} featured status updated.");
@@ -74,8 +76,8 @@ class EcommerceCatalogController extends Controller
 
     public function updateDetails(Request $request, Product $product)
     {
+        $this->authorizeEcommerce('manage-products');
         $user = Auth::user();
-        abort_unless($user->ownsTeam($user->currentTeam) || $user->hasRole(['owner', 'admin']) || $user->can('manage-products'), 403);
         abort_if($product->team_id !== $user->current_team_id, 403);
 
         $validated = $request->validate([

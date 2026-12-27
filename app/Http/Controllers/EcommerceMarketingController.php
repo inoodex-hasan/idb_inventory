@@ -3,15 +3,23 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\AuthorizesEcommerce;
+use App\Models\Brand;
 use App\Models\ContactMessage;
 use App\Models\Coupon;
+use App\Models\FlashSale;
+use App\Models\FlashSaleItem;
 use App\Models\NewsletterSubscriber;
+use App\Models\Product;
+use App\Models\ProductCategory;
 use App\Models\ProductReview;
 use App\Models\SiteSetting;
 use App\Models\StorefrontBanner;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 class EcommerceMarketingController extends Controller
@@ -34,6 +42,12 @@ class EcommerceMarketingController extends Controller
             'subscribers' => NewsletterSubscriber::where('team_id', $teamId)->latest('id')->limit(100)->get(),
             'messages' => ContactMessage::where('team_id', $teamId)->latest('id')->limit(100)->get(),
             'reviews' => ProductReview::where('team_id', $teamId)->with('product:id,name,slug')->latest('id')->limit(100)->get(),
+            'flashSales' => FlashSale::where('team_id', $teamId)->with(['items.product:id,name,sku,unit_price'])->orderByDesc('priority')->latest('id')->get(),
+            'couponOptions' => [
+                'products' => Product::where('team_id', $teamId)->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+                'categories' => ProductCategory::where('team_id', $teamId)->orderBy('name')->get(['id', 'name']),
+                'brands' => Brand::where('team_id', $teamId)->orderBy('name')->get(['id', 'name']),
+            ],
             'pages' => [
                 'store_logo' => SiteSetting::get('store_logo', ''),
                 'store_favicon' => SiteSetting::get('store_favicon', ''),
@@ -143,8 +157,20 @@ class EcommerceMarketingController extends Controller
             'value' => 'required|numeric|min:0.01',
             'min_order_amount' => 'nullable|numeric|min:0',
             'max_uses' => 'nullable|integer|min:1',
+            'per_customer_limit' => 'nullable|integer|min:1',
+            'first_order_only' => 'nullable|boolean',
+            'free_shipping' => 'nullable|boolean',
+            'applicable_product_ids' => 'nullable|array',
+            'applicable_product_ids.*' => 'integer',
+            'applicable_category_ids' => 'nullable|array',
+            'applicable_category_ids.*' => 'integer',
+            'applicable_brand_ids' => 'nullable|array',
+            'applicable_brand_ids.*' => 'integer',
+            'starts_at' => 'nullable|date',
             'expires_at' => 'nullable|date',
         ]);
+
+        $cleanIds = fn ($ids) => !empty($ids) ? array_values(array_unique(array_map('intval', $ids))) : null;
 
         Coupon::create([
             'team_id' => Auth::user()->current_team_id,
@@ -153,6 +179,13 @@ class EcommerceMarketingController extends Controller
             'value' => $validated['value'],
             'min_order_amount' => $validated['min_order_amount'] ?? 0,
             'max_uses' => $validated['max_uses'] ?? null,
+            'per_customer_limit' => $validated['per_customer_limit'] ?? null,
+            'first_order_only' => $request->boolean('first_order_only'),
+            'free_shipping' => $request->boolean('free_shipping'),
+            'applicable_product_ids' => $cleanIds($validated['applicable_product_ids'] ?? null),
+            'applicable_category_ids' => $cleanIds($validated['applicable_category_ids'] ?? null),
+            'applicable_brand_ids' => $cleanIds($validated['applicable_brand_ids'] ?? null),
+            'starts_at' => $validated['starts_at'] ?? null,
             'expires_at' => $validated['expires_at'] ?? null,
             'is_active' => true,
         ]);
@@ -171,9 +204,21 @@ class EcommerceMarketingController extends Controller
             'value' => 'required|numeric|min:0.01',
             'min_order_amount' => 'nullable|numeric|min:0',
             'max_uses' => 'nullable|integer|min:1',
+            'per_customer_limit' => 'nullable|integer|min:1',
+            'first_order_only' => 'nullable|boolean',
+            'free_shipping' => 'nullable|boolean',
+            'applicable_product_ids' => 'nullable|array',
+            'applicable_product_ids.*' => 'integer',
+            'applicable_category_ids' => 'nullable|array',
+            'applicable_category_ids.*' => 'integer',
+            'applicable_brand_ids' => 'nullable|array',
+            'applicable_brand_ids.*' => 'integer',
+            'starts_at' => 'nullable|date',
             'expires_at' => 'nullable|date',
             'is_active' => 'nullable|boolean',
         ]);
+
+        $cleanIds = fn ($ids) => !empty($ids) ? array_values(array_unique(array_map('intval', $ids))) : null;
 
         $coupon->update([
             'code' => strtoupper(trim($validated['code'])),
@@ -181,6 +226,13 @@ class EcommerceMarketingController extends Controller
             'value' => $validated['value'],
             'min_order_amount' => $validated['min_order_amount'] ?? 0,
             'max_uses' => $validated['max_uses'] ?? null,
+            'per_customer_limit' => $validated['per_customer_limit'] ?? null,
+            'first_order_only' => $request->boolean('first_order_only'),
+            'free_shipping' => $request->boolean('free_shipping'),
+            'applicable_product_ids' => $cleanIds($validated['applicable_product_ids'] ?? null),
+            'applicable_category_ids' => $cleanIds($validated['applicable_category_ids'] ?? null),
+            'applicable_brand_ids' => $cleanIds($validated['applicable_brand_ids'] ?? null),
+            'starts_at' => $validated['starts_at'] ?? null,
             'expires_at' => $validated['expires_at'] ?? null,
             'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $coupon->is_active,
         ]);
@@ -292,5 +344,166 @@ class EcommerceMarketingController extends Controller
         $review->delete();
 
         return back()->with('success', 'Review deleted.');
+    }
+
+    public function storeFlashSale(Request $request)
+    {
+        $this->authorizeAdmin();
+        $teamId = Auth::user()->current_team_id;
+
+        if (is_string($request->input('items'))) {
+            $decoded = json_decode($request->input('items'), true);
+            if (is_array($decoded)) {
+                $request->merge(['items' => $decoded]);
+            }
+        }
+
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'slug' => 'nullable|string|max:255',
+            'starts_at' => 'required|date',
+            'ends_at' => 'required|date|after:starts_at',
+            'priority' => 'nullable|integer|min:0',
+            'is_active' => 'nullable|boolean',
+            'banner_file' => 'nullable|image|max:5120',
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'required|integer|exists:products,id',
+            'items.*.discount_type' => 'required|in:percent,fixed',
+            'items.*.discount_value' => 'required|numeric|min:0.01',
+            'items.*.max_qty' => 'nullable|integer|min:1',
+        ]);
+
+        $bannerPath = $request->hasFile('banner_file')
+            ? app(\App\Services\ImageService::class)->storeAsWebp($request->file('banner_file'), "flash-sales/{$teamId}")
+            : null;
+
+        $baseSlug = Str::slug(!empty($validated['slug']) ? $validated['slug'] : $validated['title']) ?: 'flash-sale';
+        $slug = $baseSlug;
+        $counter = 2;
+        while (FlashSale::where('team_id', $teamId)->where('slug', $slug)->exists()) {
+            $slug = "{$baseSlug}-{$counter}";
+            $counter++;
+        }
+
+        DB::transaction(function () use ($validated, $teamId, $slug, $bannerPath, $request) {
+            $sale = FlashSale::create([
+                'team_id' => $teamId,
+                'title' => $validated['title'],
+                'slug' => $slug,
+                'banner_image' => $bannerPath,
+                'starts_at' => $validated['starts_at'],
+                'ends_at' => $validated['ends_at'],
+                'priority' => (int) ($validated['priority'] ?? 0),
+                'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+            ]);
+
+            foreach ($validated['items'] as $row) {
+                FlashSaleItem::updateOrCreate(
+                    ['flash_sale_id' => $sale->id, 'product_id' => (int) $row['product_id']],
+                    [
+                        'discount_type' => $row['discount_type'],
+                        'discount_value' => (float) $row['discount_value'],
+                        'max_qty' => !empty($row['max_qty']) ? (int) $row['max_qty'] : null,
+                    ]
+                );
+            }
+        });
+
+        return back()->with('success', 'Flash sale created.');
+    }
+
+    public function updateFlashSale(Request $request, FlashSale $flashSale)
+    {
+        $this->authorizeAdmin();
+        $teamId = Auth::user()->current_team_id;
+        abort_if($flashSale->team_id !== $teamId, 403);
+
+        if (is_string($request->input('items'))) {
+            $decoded = json_decode($request->input('items'), true);
+            if (is_array($decoded)) {
+                $request->merge(['items' => $decoded]);
+            }
+        }
+
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'slug' => 'nullable|string|max:255',
+            'starts_at' => 'required|date',
+            'ends_at' => 'required|date|after:starts_at',
+            'priority' => 'nullable|integer|min:0',
+            'is_active' => 'nullable|boolean',
+            'banner_file' => 'nullable|image|max:5120',
+            'remove_banner' => 'nullable|boolean',
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'required|integer|exists:products,id',
+            'items.*.discount_type' => 'required|in:percent,fixed',
+            'items.*.discount_value' => 'required|numeric|min:0.01',
+            'items.*.max_qty' => 'nullable|integer|min:1',
+        ]);
+
+        $updates = [
+            'title' => $validated['title'],
+            'starts_at' => $validated['starts_at'],
+            'ends_at' => $validated['ends_at'],
+            'priority' => (int) ($validated['priority'] ?? 0),
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $flashSale->is_active,
+        ];
+        if (!empty($validated['slug'])) {
+            $baseSlug = Str::slug($validated['slug']);
+            if ($baseSlug !== '') {
+                $slug = $baseSlug;
+                $counter = 2;
+                while (FlashSale::where('team_id', $teamId)->where('id', '!=', $flashSale->id)->where('slug', $slug)->exists()) {
+                    $slug = "{$baseSlug}-{$counter}";
+                    $counter++;
+                }
+                $updates['slug'] = $slug;
+            }
+        }
+
+        if ($request->hasFile('banner_file')) {
+            if ($flashSale->banner_image && !str_starts_with($flashSale->banner_image, 'http')) {
+                Storage::disk('public')->delete($flashSale->banner_image);
+            }
+            $updates['banner_image'] = app(\App\Services\ImageService::class)->storeAsWebp($request->file('banner_file'), "flash-sales/{$teamId}");
+        } elseif ($request->boolean('remove_banner')) {
+            if ($flashSale->banner_image && !str_starts_with($flashSale->banner_image, 'http')) {
+                Storage::disk('public')->delete($flashSale->banner_image);
+            }
+            $updates['banner_image'] = null;
+        }
+
+        DB::transaction(function () use ($flashSale, $updates, $validated) {
+            $flashSale->update($updates);
+
+            $keepProductIds = [];
+            foreach ($validated['items'] as $row) {
+                $pid = (int) $row['product_id'];
+                $keepProductIds[] = $pid;
+                FlashSaleItem::updateOrCreate(
+                    ['flash_sale_id' => $flashSale->id, 'product_id' => $pid],
+                    [
+                        'discount_type' => $row['discount_type'],
+                        'discount_value' => (float) $row['discount_value'],
+                        'max_qty' => !empty($row['max_qty']) ? (int) $row['max_qty'] : null,
+                    ]
+                );
+            }
+            $flashSale->items()->whereNotIn('product_id', $keepProductIds)->delete();
+        });
+
+        return back()->with('success', 'Flash sale updated.');
+    }
+
+    public function destroyFlashSale(FlashSale $flashSale)
+    {
+        $this->authorizeAdmin();
+        abort_if($flashSale->team_id !== Auth::user()->current_team_id, 403);
+        if ($flashSale->banner_image && !str_starts_with($flashSale->banner_image, 'http')) {
+            Storage::disk('public')->delete($flashSale->banner_image);
+        }
+        $flashSale->delete();
+
+        return back()->with('success', 'Flash sale deleted.');
     }
 }

@@ -24,4 +24,5 @@ return [
         'api_key' => env('FRAUD_CHECK_API_KEY', ''),
         'cache_minutes' => (int) env('FRAUD_CHECK_CACHE_MINUTES', 60),
     ],
+    'webhook_secret' => env('COURIER_WEBHOOK_SECRET', ''),
 ];

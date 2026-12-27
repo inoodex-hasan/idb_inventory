@@ -35,6 +35,7 @@ class EcommerceSettingsController extends Controller
                 'ecommerce_warehouse_id' => SiteSetting::get('ecommerce_warehouse_id', (string) ($warehouses->first()?->id ?? '')),
                 'ecommerce_cod_enabled' => (bool) SiteSetting::get('ecommerce_cod_enabled', true),
                 'ecommerce_shipping_inside' => (float) SiteSetting::get('ecommerce_shipping_inside', 60),
+                'ecommerce_shipping_sub_dhaka' => (float) SiteSetting::get('ecommerce_shipping_sub_dhaka', 90),
                 'ecommerce_shipping_outside' => (float) SiteSetting::get('ecommerce_shipping_outside', 120),
                 'ecommerce_free_shipping_threshold' => (float) SiteSetting::get('ecommerce_free_shipping_threshold', 0),
                 'ecommerce_store_announcement' => SiteSetting::get('ecommerce_store_announcement', ''),
@@ -54,6 +55,7 @@ class EcommerceSettingsController extends Controller
                 'redx_access_token' => config('courier.redx.access_token', ''),
                 'fraud_check_api_url' => config('courier.fraud_check.api_url', 'https://bdcourier.com/api/courier-check'),
                 'fraud_check_api_key' => config('courier.fraud_check.api_key', ''),
+                'courier_webhook_secret' => config('courier.webhook_secret', ''),
             ],
             'blocked' => BlockedCustomer::where('team_id', $teamId)->latest('id')->limit(50)->get(),
             'incompleteCheckouts' => IncompleteCheckout::where('team_id', $teamId)->latest('id')->limit(50)->get(),
@@ -70,6 +72,7 @@ class EcommerceSettingsController extends Controller
             'ecommerce_warehouse_id' => ['required', Rule::exists('warehouses', 'id')->where('team_id', $teamId)],
             'ecommerce_cod_enabled' => ['boolean'],
             'ecommerce_shipping_inside' => ['required', 'numeric', 'min:0'],
+            'ecommerce_shipping_sub_dhaka' => ['nullable', 'numeric', 'min:0'],
             'ecommerce_shipping_outside' => ['required', 'numeric', 'min:0'],
             'ecommerce_free_shipping_threshold' => ['nullable', 'numeric', 'min:0'],
             'ecommerce_store_announcement' => ['nullable', 'string', 'max:255'],
@@ -89,11 +92,13 @@ class EcommerceSettingsController extends Controller
             'redx_access_token' => ['nullable', 'string', 'max:1000'],
             'fraud_check_api_url' => ['nullable', 'url', 'max:500'],
             'fraud_check_api_key' => ['nullable', 'string', 'max:500'],
+            'courier_webhook_secret' => ['nullable', 'string', 'max:255'],
         ]);
 
         SiteSetting::set('ecommerce_warehouse_id', (string) $validated['ecommerce_warehouse_id']);
         SiteSetting::set('ecommerce_cod_enabled', $request->boolean('ecommerce_cod_enabled') ? '1' : '0');
         SiteSetting::set('ecommerce_shipping_inside', (string) $validated['ecommerce_shipping_inside']);
+        SiteSetting::set('ecommerce_shipping_sub_dhaka', (string) ($validated['ecommerce_shipping_sub_dhaka'] ?? 90));
         SiteSetting::set('ecommerce_shipping_outside', (string) $validated['ecommerce_shipping_outside']);
         SiteSetting::set('ecommerce_free_shipping_threshold', (string) ($validated['ecommerce_free_shipping_threshold'] ?? 0));
         SiteSetting::set('ecommerce_store_announcement', (string) ($validated['ecommerce_store_announcement'] ?? ''));
@@ -115,6 +120,7 @@ class EcommerceSettingsController extends Controller
             'REDX_ACCESS_TOKEN' => $validated['redx_access_token'] ?? '',
             'FRAUD_CHECK_API_URL' => $validated['fraud_check_api_url'] ?? 'https://bdcourier.com/api/courier-check',
             'FRAUD_CHECK_API_KEY' => $validated['fraud_check_api_key'] ?? '',
+            'COURIER_WEBHOOK_SECRET' => $validated['courier_webhook_secret'] ?? '',
         ]);
 
         Cache::forget('site_settings_shared_payload');

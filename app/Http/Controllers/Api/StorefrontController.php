@@ -10,6 +10,7 @@ use App\Models\ProductReview;
 use App\Models\SiteSetting;
 use App\Models\StockLevel;
 use App\Models\Team;
+use App\Services\FlashSaleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -64,6 +65,7 @@ class StorefrontController extends Controller
             'currency_symbol' => $team?->currency_symbol ?? '৳',
             'cod_enabled' => SiteSetting::get('ecommerce_cod_enabled', '1') === '1',
             'shipping_inside' => (float) SiteSetting::get('ecommerce_shipping_inside', 60),
+            'shipping_sub_dhaka' => (float) SiteSetting::get('ecommerce_shipping_sub_dhaka', 90),
             'shipping_outside' => (float) SiteSetting::get('ecommerce_shipping_outside', 120),
             'free_shipping_threshold' => (float) SiteSetting::get('ecommerce_free_shipping_threshold', 0),
             'announcement' => (string) SiteSetting::get('ecommerce_store_announcement', ''),
@@ -196,7 +198,13 @@ class StorefrontController extends Controller
             ->selectRaw('product_id, SUM(quantity - COALESCE(reserved_quantity, 0)) as qty')
             ->pluck('qty', 'product_id');
 
-        $paginated->getCollection()->transform(function (Product $product) use ($stockMap) {
+        $flashSaleService = app(FlashSaleService::class);
+        $flashMap = $flashSaleService->activeItemsForProducts($teamId, $productIds->all());
+
+        $paginated->getCollection()->transform(function (Product $product) use ($stockMap, $flashMap, $flashSaleService) {
+            $flashItem = $flashMap->get($product->id);
+            $resolved = $flashSaleService->resolvePrice((float) $product->unit_price, $flashItem, (float) ($product->offer_percent ?? 0));
+
             return [
                 'id' => $product->id,
                 'name' => $product->name,
@@ -204,7 +212,12 @@ class StorefrontController extends Controller
                 'sku' => $product->sku,
                 'short_description' => $product->short_description,
                 'unit_price' => (float) $product->unit_price,
-                'offer_percent' => (float) ($product->offer_percent ?? 0),
+                'offer_percent' => (float) $resolved['offer_percent'],
+                'flash_sale' => $resolved['flash_sale_item'] ? [
+                    'title' => $resolved['flash_sale_item']->flashSale?->title,
+                    'sale_price' => $resolved['unit_price'],
+                    'ends_at' => $resolved['flash_sale_item']->flashSale?->ends_at?->toIso8601String(),
+                ] : null,
                 'featured' => (bool) $product->featured,
                 'image_url' => $product->image_url,
                 'gallery_images' => $this->formatGalleryUrls($product->gallery_images),
@@ -240,6 +253,10 @@ class StorefrontController extends Controller
             ->with(['category:id,name,slug', 'brand:id,name,slug', 'variants'])
             ->firstOrFail();
 
+        $flashSaleService = app(FlashSaleService::class);
+        $flashItem = $flashSaleService->activeItemsForProducts($teamId, [$product->id])->get($product->id);
+        $resolved = $flashSaleService->resolvePrice((float) $product->unit_price, $flashItem, (float) ($product->offer_percent ?? 0));
+
         return response()->json([
             'id' => $product->id,
             'name' => $product->name,
@@ -248,7 +265,12 @@ class StorefrontController extends Controller
             'short_description' => $product->short_description,
             'description' => $product->description,
             'unit_price' => (float) $product->unit_price,
-            'offer_percent' => (float) ($product->offer_percent ?? 0),
+            'offer_percent' => (float) $resolved['offer_percent'],
+            'flash_sale' => $resolved['flash_sale_item'] ? [
+                'title' => $resolved['flash_sale_item']->flashSale?->title,
+                'sale_price' => $resolved['unit_price'],
+                'ends_at' => $resolved['flash_sale_item']->flashSale?->ends_at?->toIso8601String(),
+            ] : null,
             'warranty_days' => (int) ($product->warranty_days ?? 0),
             'featured' => (bool) $product->featured,
             'image_url' => $product->image_url,
@@ -259,6 +281,88 @@ class StorefrontController extends Controller
             'brand' => $product->brand,
             'variants' => $product->variants,
             'stock' => $this->stockForProduct($product->id, $warehouseId),
+        ]);
+    }
+
+    public function productRelated(Request $request, string $slug): JsonResponse
+    {
+        $teamId = $this->teamId();
+        $warehouseId = $this->warehouseId();
+        $type = $request->input('type') === 'upsell' ? 'upsell' : 'related';
+        $limit = max(1, min(16, (int) $request->input('limit', 4)));
+
+        $product = Product::withoutGlobalScopes()
+            ->where('team_id', $teamId)
+            ->where('slug', $slug)
+            ->where('is_active', true)
+            ->where('is_published', true)
+            ->whereNull('deleted_at')
+            ->firstOrFail(['id', 'category_id']);
+
+        $relationQuery = $type === 'upsell' ? $product->upsellProducts() : $product->relatedProducts();
+        $manual = $relationQuery->withoutGlobalScopes()
+            ->where('products.team_id', $teamId)
+            ->where('products.is_active', true)
+            ->where('products.is_published', true)
+            ->whereNull('products.deleted_at')
+            ->with(['category:id,name,slug', 'brand:id,name,slug'])
+            ->take($limit)
+            ->get();
+
+        $results = $manual;
+        $fallbackCount = 0;
+
+        if ($type === 'related' && $results->count() < $limit && $product->category_id) {
+            $excludeIds = $results->pluck('id')->push($product->id)->all();
+            $needed = $limit - $results->count();
+
+            $fallback = Product::withoutGlobalScopes()
+                ->where('team_id', $teamId)
+                ->where('category_id', $product->category_id)
+                ->whereNotIn('id', $excludeIds)
+                ->where('is_active', true)
+                ->where('is_published', true)
+                ->whereNull('deleted_at')
+                ->with(['category:id,name,slug', 'brand:id,name,slug'])
+                ->latest('id')
+                ->take($needed)
+                ->get();
+
+            $fallbackCount = $fallback->count();
+            $results = $results->concat($fallback);
+        }
+
+        $productIds = $results->pluck('id');
+        $stockQuery = StockLevel::whereIn('product_id', $productIds);
+        if ($warehouseId) {
+            $stockQuery->where('warehouse_id', $warehouseId);
+        }
+        $stockMap = $stockQuery->groupBy('product_id')
+            ->selectRaw('product_id, SUM(quantity - COALESCE(reserved_quantity, 0)) as qty')
+            ->pluck('qty', 'product_id');
+
+        $data = $results->map(fn (Product $p) => [
+            'id' => $p->id,
+            'name' => $p->name,
+            'slug' => $p->slug,
+            'sku' => $p->sku,
+            'unit_price' => (float) $p->unit_price,
+            'offer_percent' => (float) ($p->offer_percent ?? 0),
+            'featured' => (bool) $p->featured,
+            'image_url' => $p->image_url,
+            'category' => $p->category,
+            'brand' => $p->brand,
+            'stock' => max(0, (int) ($stockMap[$p->id] ?? 0)),
+        ])->values();
+
+        return response()->json([
+            'data' => $data,
+            'meta' => [
+                'type' => $type,
+                'total' => $data->count(),
+                'manual_count' => $manual->count(),
+                'fallback_count' => $fallbackCount,
+            ],
         ]);
     }
 

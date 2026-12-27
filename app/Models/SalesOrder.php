@@ -39,6 +39,7 @@ class SalesOrder extends Model
         'additional_charges_total',
         'additional_charges',
         'discount_amount',
+        'coupon_code',
         'total_amount',
         'paid_amount',
         'tendered_amount',

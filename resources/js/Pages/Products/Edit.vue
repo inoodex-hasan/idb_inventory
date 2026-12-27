@@ -16,6 +16,9 @@ const props = defineProps({
     categories: Array,
     brands: Array,
     warehouses: Array,
+    relatedOptions: Array,
+    relatedIds: Array,
+    upsellIds: Array,
 });
 
 const form = useForm({
@@ -47,6 +50,8 @@ const form = useForm({
     offer_percent: props.product.offer_percent ?? 0,
     features: Array.isArray(props.product.features) ? [...props.product.features] : [],
     specifications: Array.isArray(props.product.specifications) ? props.product.specifications.map(s => ({ label: s?.label || '', value: s?.value || '' })) : [],
+    related_product_ids: Array.isArray(props.relatedIds) ? props.relatedIds.map(Number) : [],
+    upsell_product_ids: Array.isArray(props.upsellIds) ? props.upsellIds.map(Number) : [],
     variants: (props.product.variants || []).map(v => ({
         id: v.id,
         name: v.name,
@@ -975,6 +980,29 @@ function submit() {
                 v-model:specifications="form.specifications"
                 :errors="form.errors"
             />
+
+            <!-- Visibility & Storefront Status -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-3">
+                <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider text-[11px] text-slate-400">
+                    Related &amp; Upsell Products
+                </h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Related Products (auto-fills from same category if &lt; 4)</label>
+                        <select v-model="form.related_product_ids" multiple size="5" class="w-full rounded-xl border border-slate-200 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100">
+                            <option v-for="opt in (relatedOptions || [])" :key="opt.id" :value="opt.id">{{ opt.name }} ({{ opt.sku }})</option>
+                        </select>
+                        <p class="text-[10px] text-slate-400 mt-1">Hold Ctrl/Cmd to select multiple.</p>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Upsell Products</label>
+                        <select v-model="form.upsell_product_ids" multiple size="5" class="w-full rounded-xl border border-slate-200 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100">
+                            <option v-for="opt in (relatedOptions || [])" :key="opt.id" :value="opt.id">{{ opt.name }} ({{ opt.sku }})</option>
+                        </select>
+                        <p class="text-[10px] text-slate-400 mt-1">Optional higher-value or complementary suggestions.</p>
+                    </div>
+                </div>
+            </div>
 
             <!-- Visibility & Storefront Status -->
             <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-3">

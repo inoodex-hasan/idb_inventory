@@ -8,6 +8,8 @@ use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\IncompleteCheckout;
 use App\Models\Product;
+use App\Models\ProductReturn;
+use App\Models\ProductReturnItem;
 use App\Models\ProductVariant;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderItem;
@@ -15,6 +17,8 @@ use App\Models\SiteSetting;
 use App\Models\StockLevel;
 use App\Models\Team;
 use App\Models\Warehouse;
+use App\Services\CouponService;
+use App\Services\FlashSaleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -96,7 +100,7 @@ class StorefrontOrderController extends Controller
             'shipping_address.city' => 'required|string|max:100',
             'shipping_address.postal_code' => 'nullable|string|max:30',
             'payment_gateway' => 'required|in:cod,sslcommerz',
-            'shipping_zone' => 'nullable|in:inside,outside',
+            'shipping_zone' => 'nullable|in:inside,sub_dhaka,outside',
             'coupon_code' => 'nullable|string|max:50',
             'notes' => 'nullable|string|max:1000',
             'items' => 'required|array|min:1',
@@ -156,6 +160,10 @@ class StorefrontOrderController extends Controller
 
             $subtotal = 0;
             $lineItems = [];
+            $flashSaleService = app(FlashSaleService::class);
+            $cartProductIds = array_values(array_unique(array_map(fn ($i) => (int) $i['product_id'], $validated['items'])));
+            $activeFlashItems = $flashSaleService->activeItemsForProducts($teamId, $cartProductIds, lockForUpdate: true);
+            $flashIncrements = [];
 
             foreach ($validated['items'] as $item) {
                 $product = Product::withoutGlobalScopes()
@@ -190,8 +198,17 @@ class StorefrontOrderController extends Controller
 
                 $stockRow->increment('reserved_quantity', (int) $item['quantity']);
 
-                if ((float) ($product->offer_percent ?? 0) > 0) {
-                    $unitPrice = round($unitPrice * (1 - ((float) $product->offer_percent / 100)), 2);
+                $flashItem = $activeFlashItems->get($product->id);
+                $resolved = $flashSaleService->resolvePrice(
+                    basePrice: $unitPrice,
+                    flashItem: $flashItem,
+                    fallbackOfferPercent: (float) ($product->offer_percent ?? 0),
+                    quantity: (int) $item['quantity'],
+                );
+                $unitPrice = $resolved['unit_price'];
+                if ($resolved['flash_sale_item']) {
+                    $fid = $resolved['flash_sale_item']->id;
+                    $flashIncrements[$fid] = ($flashIncrements[$fid] ?? 0) + (int) $item['quantity'];
                 }
 
                 $lineSubtotal = round($unitPrice * $item['quantity'], 2);
@@ -208,42 +225,38 @@ class StorefrontOrderController extends Controller
 
             $discountAmount = 0.0;
             $appliedCoupon = null;
+            $couponFreeShipping = false;
             if (!empty($validated['coupon_code'])) {
-                $coupon = Coupon::withoutGlobalScopes()
-                    ->where('team_id', $teamId)
-                    ->where('code', strtoupper(trim($validated['coupon_code'])))
-                    ->where('is_active', true)
-                    ->lockForUpdate()
-                    ->first();
+                $eval = app(CouponService::class)->evaluate(
+                    teamId: $teamId,
+                    code: $validated['coupon_code'],
+                    subtotal: $subtotal,
+                    items: $lineItems,
+                    customerPhone: $validated['customer_phone'],
+                    customerEmail: $validated['customer_email'] ?? null,
+                    lockForUpdate: true,
+                );
 
-                if (!$coupon) {
-                    abort(422, 'Invalid coupon code.');
-                }
-                if ($coupon->expires_at && $coupon->expires_at->isPast()) {
-                    abort(422, 'This coupon has expired.');
-                }
-                if ($coupon->max_uses !== null && $coupon->used_count >= $coupon->max_uses) {
-                    abort(422, 'Coupon usage limit reached.');
-                }
-                if ($subtotal < (float) $coupon->min_order_amount) {
-                    abort(422, 'Minimum order amount is ' . number_format((float) $coupon->min_order_amount, 2));
+                if (!$eval['valid']) {
+                    abort(422, $eval['message']);
                 }
 
-                $discountAmount = $coupon->type === 'percent'
-                    ? round($subtotal * ((float) $coupon->value / 100), 2)
-                    : min($subtotal, (float) $coupon->value);
-                $appliedCoupon = $coupon;
+                $discountAmount = (float) $eval['discount_amount'];
+                $couponFreeShipping = (bool) $eval['free_shipping'];
+                $appliedCoupon = $eval['coupon'];
             }
 
             $shippingZone = $validated['shipping_zone'] ?? 'inside';
             $freeThreshold = (float) SiteSetting::get('ecommerce_free_shipping_threshold', 0);
             $afterDiscount = max(0, $subtotal - $discountAmount);
-            if ($freeThreshold > 0 && $afterDiscount >= $freeThreshold) {
+            if ($couponFreeShipping || ($freeThreshold > 0 && $afterDiscount >= $freeThreshold)) {
                 $shippingCost = 0.0;
             } else {
-                $shippingCost = $shippingZone === 'outside'
-                    ? (float) SiteSetting::get('ecommerce_shipping_outside', 120)
-                    : (float) SiteSetting::get('ecommerce_shipping_inside', 60);
+                $shippingCost = match ($shippingZone) {
+                    'outside' => (float) SiteSetting::get('ecommerce_shipping_outside', 120),
+                    'sub_dhaka' => (float) SiteSetting::get('ecommerce_shipping_sub_dhaka', 90),
+                    default => (float) SiteSetting::get('ecommerce_shipping_inside', 60),
+                };
             }
 
             $totalAmount = max(0, round($subtotal - $discountAmount + $shippingCost, 2));
@@ -266,6 +279,7 @@ class StorefrontOrderController extends Controller
                 'subtotal' => $subtotal,
                 'tax_amount' => 0,
                 'discount_amount' => $discountAmount,
+                'coupon_code' => $appliedCoupon?->code,
                 'shipping_cost' => $shippingCost,
                 'total_amount' => $totalAmount,
                 'paid_amount' => 0,
@@ -274,6 +288,10 @@ class StorefrontOrderController extends Controller
 
             if ($appliedCoupon) {
                 $appliedCoupon->increment('used_count');
+            }
+
+            foreach ($flashIncrements as $flashItemId => $qty) {
+                \App\Models\FlashSaleItem::where('id', $flashItemId)->increment('sold_qty', $qty);
             }
 
             foreach ($lineItems as $line) {
@@ -401,6 +419,116 @@ class StorefrontOrderController extends Controller
         }
 
         return response()->json($this->formatTrackedOrder($order));
+    }
+
+    public function requestReturn(Request $request, string $orderNumber): JsonResponse
+    {
+        $validated = $request->validate([
+            'contact' => 'required|string|max:255',
+            'refund_type' => 'nullable|in:credit_note,cash_refund,exchange,replacement',
+            'reason' => 'required|string|max:500',
+            'notes' => 'nullable|string|max:1000',
+            'items' => 'nullable|array|min:1',
+            'items.*.product_id' => 'required_with:items|integer',
+            'items.*.quantity' => 'required_with:items|numeric|min:1',
+            'items.*.condition' => 'nullable|in:sellable,defective,damaged',
+        ]);
+
+        $teamId = $this->teamId();
+        $contact = strtolower(trim($validated['contact']));
+
+        $order = SalesOrder::withoutGlobalScopes()
+            ->where('team_id', $teamId)
+            ->where('channel', 'ecommerce')
+            ->where(function ($q) use ($orderNumber) {
+                $q->where('order_number', $orderNumber)
+                    ->orWhere('order_tracking_code', $orderNumber);
+            })
+            ->whereHas('customer', function ($q) use ($contact) {
+                $q->where('phone', $contact)
+                    ->orWhereRaw('LOWER(email) = ?', [$contact]);
+            })
+            ->with('items')
+            ->first();
+
+        if (!$order) {
+            return response()->json(['message' => 'No matching order found.'], 404);
+        }
+
+        if (!in_array($order->status, ['dispatched', 'completed'], true)) {
+            return response()->json(['message' => 'Only dispatched or completed orders can be returned.'], 422);
+        }
+
+        $return = DB::transaction(function () use ($order, $validated, $teamId) {
+            $returnNumber = 'RET-' . now()->format('Ymd') . '-' . strtoupper(Str::random(5));
+
+            $requestedItems = !empty($validated['items'])
+                ? $validated['items']
+                : $order->items->map(fn ($i) => ['product_id' => $i->product_id, 'quantity' => $i->quantity, 'condition' => 'sellable'])->all();
+
+            $orderItemsByProduct = $order->items->keyBy('product_id');
+            $returnItems = [];
+            $refundTotal = 0.0;
+
+            foreach ($requestedItems as $reqItem) {
+                $orderItem = $orderItemsByProduct->get((int) $reqItem['product_id']);
+                if (!$orderItem) {
+                    abort(422, 'Requested return item does not belong to this order.');
+                }
+                $qty = min((float) $reqItem['quantity'], (float) $orderItem->quantity);
+                if ($qty <= 0) {
+                    continue;
+                }
+                $unitPrice = (float) $orderItem->unit_price;
+                $subtotal = round($unitPrice * $qty, 2);
+                $refundTotal += $subtotal;
+
+                $returnItems[] = [
+                    'team_id' => $teamId,
+                    'sales_order_item_id' => $orderItem->id,
+                    'product_id' => $orderItem->product_id,
+                    'product_variant_id' => $orderItem->product_variant_id,
+                    'quantity' => $qty,
+                    'unit_price' => $unitPrice,
+                    'subtotal' => $subtotal,
+                    'condition' => $reqItem['condition'] ?? 'sellable',
+                    'action_taken' => ($reqItem['condition'] ?? 'sellable') === 'sellable' ? 'restock' : 'repair',
+                ];
+            }
+
+            if (empty($returnItems)) {
+                abort(422, 'No valid items selected for return.');
+            }
+
+            $productReturn = ProductReturn::withoutGlobalScopes()->create([
+                'team_id' => $teamId,
+                'sales_order_id' => $order->id,
+                'customer_id' => $order->customer_id,
+                'warehouse_id' => $order->warehouse_id,
+                'return_number' => $returnNumber,
+                'status' => 'pending',
+                'refund_type' => $validated['refund_type'] ?? 'exchange',
+                'refund_amount' => $refundTotal,
+                'reason' => trim($validated['reason']),
+                'notes' => isset($validated['notes']) ? trim($validated['notes']) : null,
+            ]);
+
+            foreach ($returnItems as $ri) {
+                ProductReturnItem::withoutGlobalScopes()->create(array_merge($ri, [
+                    'product_return_id' => $productReturn->id,
+                ]));
+            }
+
+            return $productReturn;
+        });
+
+        return response()->json([
+            'message' => 'Return request submitted. Our team will review it shortly.',
+            'return_number' => $return->return_number,
+            'status' => $return->status,
+            'refund_type' => $return->refund_type,
+            'refund_amount' => (float) $return->refund_amount,
+        ], 201);
     }
 
     private function initiateSslcommerz(SalesOrder $order, array $validated): ?string

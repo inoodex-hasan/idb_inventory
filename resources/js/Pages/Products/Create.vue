@@ -18,6 +18,7 @@ const props = defineProps({
     warehouses: Array,
     defaultWarehouseId: Number,
     initialSku: String,
+    relatedOptions: Array,
 });
 
 const form = useForm({
@@ -46,6 +47,8 @@ const form = useForm({
     offer_percent: 0,
     features: [],
     specifications: [],
+    related_product_ids: [],
+    upsell_product_ids: [],
     initial_warehouse_id: props.defaultWarehouseId || '',
     initial_stock_quantity: 0,
     initial_serials: '',
@@ -1228,6 +1231,29 @@ required
                 v-model:specifications="form.specifications"
                 :errors="form.errors"
             />
+
+            <!-- Related & Upsell Products -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-3">
+                <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider text-[11px] text-slate-400">
+                    Related &amp; Upsell Products
+                </h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Related Products (auto-fills from same category if &lt; 4)</label>
+                        <select v-model="form.related_product_ids" multiple size="5" class="w-full rounded-xl border border-slate-200 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100">
+                            <option v-for="opt in (relatedOptions || [])" :key="opt.id" :value="opt.id">{{ opt.name }} ({{ opt.sku }})</option>
+                        </select>
+                        <p class="text-[10px] text-slate-400 mt-1">Hold Ctrl/Cmd to select multiple.</p>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Upsell Products</label>
+                        <select v-model="form.upsell_product_ids" multiple size="5" class="w-full rounded-xl border border-slate-200 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100">
+                            <option v-for="opt in (relatedOptions || [])" :key="opt.id" :value="opt.id">{{ opt.name }} ({{ opt.sku }})</option>
+                        </select>
+                        <p class="text-[10px] text-slate-400 mt-1">Optional higher-value or complementary suggestions.</p>
+                    </div>
+                </div>
+            </div>
 
             <!-- Visibility & Storefront Status -->
             <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-3">

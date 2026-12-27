@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\AuthorizesEcommerce;
 use App\Models\SalesOrder;
 use App\Services\CourierService;
 use App\Services\FraudCheckService;
@@ -12,11 +13,12 @@ use Inertia\Inertia;
 
 class EcommerceOrderController extends Controller
 {
+    use AuthorizesEcommerce;
+
     public function index(Request $request)
     {
+        $this->authorizeEcommerce('manage-orders');
         $user = Auth::user();
-        $team = $user->currentTeam;
-        abort_unless($user->ownsTeam($team) || $user->hasRole(['owner', 'admin']) || $user->can('manage-orders'), 403);
         $teamId = $user->current_team_id;
         $status = $request->input('status');
         $search = trim((string) $request->input('search', ''));
@@ -94,8 +96,8 @@ class EcommerceOrderController extends Controller
 
     public function fraudCheck(SalesOrder $order, FraudCheckService $service)
     {
+        $this->authorizeEcommerce('manage-orders');
         $user = Auth::user();
-        abort_unless($user->ownsTeam($user->currentTeam) || $user->hasRole(['owner', 'admin']) || $user->can('manage-orders'), 403);
         abort_if($order->team_id !== $user->current_team_id, 403);
 
         $order->loadMissing('customer:id,phone');
@@ -106,8 +108,8 @@ class EcommerceOrderController extends Controller
 
     public function updateNote(Request $request, SalesOrder $order)
     {
+        $this->authorizeEcommerce('manage-orders');
         $user = Auth::user();
-        abort_unless($user->ownsTeam($user->currentTeam) || $user->hasRole(['owner', 'admin']) || $user->can('manage-orders'), 403);
         abort_if($order->team_id !== $user->current_team_id, 403);
 
         $validated = $request->validate([
@@ -121,32 +123,32 @@ class EcommerceOrderController extends Controller
 
     public function confirm(SalesOrder $order, SalesOrderService $service)
     {
+        $this->authorizeEcommerce('manage-orders');
         $user = Auth::user();
-        abort_unless($user->ownsTeam($user->currentTeam) || $user->hasRole(['owner', 'admin']) || $user->can('manage-orders'), 403);
         $service->confirmOrder($order);
         return back()->with('success', "Online order {$order->order_number} confirmed and stock reserved.");
     }
 
     public function dispatch(SalesOrder $order, SalesOrderService $service)
     {
+        $this->authorizeEcommerce('manage-orders');
         $user = Auth::user();
-        abort_unless($user->ownsTeam($user->currentTeam) || $user->hasRole(['owner', 'admin']) || $user->can('manage-orders'), 403);
         $service->dispatchOrder($order);
         return back()->with('success', "Online order {$order->order_number} dispatched.");
     }
 
     public function cancel(SalesOrder $order, SalesOrderService $service)
     {
+        $this->authorizeEcommerce('manage-orders');
         $user = Auth::user();
-        abort_unless($user->ownsTeam($user->currentTeam) || $user->hasRole(['owner', 'admin']) || $user->can('manage-orders'), 403);
         $service->cancelOrder($order);
         return back()->with('success', "Online order {$order->order_number} cancelled and stock released.");
     }
 
     public function dispatchCourier(Request $request, SalesOrder $order, CourierService $courier)
     {
+        $this->authorizeEcommerce('manage-orders');
         $user = Auth::user();
-        abort_unless($user->ownsTeam($user->currentTeam) || $user->hasRole(['owner', 'admin']) || $user->can('manage-orders'), 403);
         abort_if($order->team_id !== $user->current_team_id, 403);
 
         $validated = $request->validate([
@@ -160,12 +162,107 @@ class EcommerceOrderController extends Controller
 
     public function trackCourier(SalesOrder $order, CourierService $courier)
     {
+        $this->authorizeEcommerce('manage-orders');
         $user = Auth::user();
-        abort_unless($user->ownsTeam($user->currentTeam) || $user->hasRole(['owner', 'admin']) || $user->can('manage-orders'), 403);
         abort_if($order->team_id !== $user->current_team_id, 403);
 
         $result = $courier->track($order);
 
         return response()->json($result);
+    }
+
+    public function bulkConfirm(Request $request, SalesOrderService $service)
+    {
+        $this->authorizeEcommerce('manage-orders');
+        $user = Auth::user();
+
+        $validated = $request->validate([
+            'ids' => 'required|array|min:1|max:100',
+            'ids.*' => 'integer',
+        ]);
+
+        $orders = SalesOrder::where('team_id', $user->current_team_id)
+            ->where('channel', 'ecommerce')
+            ->whereIn('id', $validated['ids'])
+            ->where('status', 'draft')
+            ->get();
+
+        $confirmed = 0;
+        $failed = 0;
+        foreach ($orders as $order) {
+            try {
+                $service->confirmOrder($order);
+                $confirmed++;
+            } catch (\Throwable $e) {
+                $failed++;
+            }
+        }
+
+        $msg = "{$confirmed} order(s) confirmed.";
+        if ($failed > 0) {
+            $msg .= " {$failed} skipped/failed.";
+        }
+
+        return back()->with($confirmed > 0 ? 'success' : 'error', $msg);
+    }
+
+    public function bulkCourier(Request $request, CourierService $courier)
+    {
+        $this->authorizeEcommerce('manage-orders');
+        $user = Auth::user();
+
+        $validated = $request->validate([
+            'ids' => 'required|array|min:1|max:50',
+            'ids.*' => 'integer',
+            'provider' => 'required|in:steadfast,pathao,redx',
+        ]);
+
+        $orders = SalesOrder::where('team_id', $user->current_team_id)
+            ->where('channel', 'ecommerce')
+            ->whereIn('id', $validated['ids'])
+            ->whereNull('courier_provider')
+            ->get();
+
+        $sent = 0;
+        $failed = 0;
+        foreach ($orders as $order) {
+            try {
+                $courier->dispatch($order, $validated['provider']);
+                $sent++;
+            } catch (\Throwable $e) {
+                $failed++;
+            }
+        }
+
+        $msg = "{$sent} order(s) sent to {$validated['provider']}.";
+        if ($failed > 0) {
+            $msg .= " {$failed} failed.";
+        }
+
+        return back()->with($sent > 0 ? 'success' : 'error', $msg);
+    }
+
+    public function bulkLabels(Request $request)
+    {
+        $this->authorizeEcommerce('manage-orders');
+        $user = Auth::user();
+
+        $rawIds = (string) $request->query('ids', '');
+        $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', $rawIds)))));
+        abort_if(empty($ids), 400, 'No orders selected.');
+
+        $orders = SalesOrder::with(['customer:id,name,phone,address', 'items.product:id,name,sku'])
+            ->where('team_id', $user->current_team_id)
+            ->where('channel', 'ecommerce')
+            ->whereIn('id', array_slice($ids, 0, 100))
+            ->orderByDesc('id')
+            ->get();
+
+        return view('ecommerce.bulk-labels', [
+            'orders' => $orders,
+            'storeName' => $user->currentTeam?->name ?? config('app.name'),
+            'storePhone' => (string) \App\Models\SiteSetting::get('store_phone', ''),
+            'currencySymbol' => $user->currentTeam?->currency_symbol ?? '৳',
+        ]);
     }
 }

@@ -105,12 +105,18 @@ class ProductController extends Controller
 
         $initialSku = 'PROD-' . strtoupper(Str::random(5));
 
+        $relatedOptions = Product::where('team_id', $teamId)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'sku']);
+
         return Inertia::render('Products/Create', [
             'categories' => $categories,
             'brands' => $brands,
             'warehouses' => $warehouses,
             'defaultWarehouseId' => $defaultWarehouse?->id,
             'initialSku' => $initialSku,
+            'relatedOptions' => $relatedOptions,
         ]);
     }
 
@@ -156,6 +162,10 @@ class ProductController extends Controller
             'specifications' => 'nullable|array',
             'specifications.*.label' => 'nullable|string|max:255',
             'specifications.*.value' => 'nullable|string|max:500',
+            'related_product_ids' => 'nullable|array',
+            'related_product_ids.*' => 'integer',
+            'upsell_product_ids' => 'nullable|array',
+            'upsell_product_ids.*' => 'integer',
             'initial_warehouse_id' => ['nullable', Rule::exists('warehouses', 'id')->where('team_id', $teamId)],
             'initial_stock_quantity' => 'nullable|numeric|min:0',
             'initial_serials' => 'nullable|string',
@@ -239,7 +249,10 @@ class ProductController extends Controller
         ));
         $validated['offer_percent'] = (float) ($validated['offer_percent'] ?? 0);
 
-        unset($validated['initial_warehouse_id'], $validated['initial_stock_quantity'], $validated['initial_serials'], $validated['variants'], $validated['variant_images'], $validated['gallery_files'], $validated['default_image']);
+        $createRelatedIds = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('related_product_ids', [])))));
+        $createUpsellIds = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('upsell_product_ids', [])))));
+
+        unset($validated['initial_warehouse_id'], $validated['initial_stock_quantity'], $validated['initial_serials'], $validated['variants'], $validated['variant_images'], $validated['gallery_files'], $validated['default_image'], $validated['related_product_ids'], $validated['upsell_product_ids']);
 
         $imageService = app(\App\Services\ImageService::class);
         if ($request->hasFile('image')) {
@@ -266,8 +279,31 @@ class ProductController extends Controller
             ));
         }
 
-        $product = DB::transaction(function () use ($validated, $hasVariants, $variants, $initialWarehouseId, $initialStockQty, $initialSerials, $stockService, $serialService, $teamId) {
+        $product = DB::transaction(function () use ($validated, $hasVariants, $variants, $initialWarehouseId, $initialStockQty, $initialSerials, $stockService, $serialService, $teamId, $createRelatedIds, $createUpsellIds) {
             $product = Product::create($validated);
+
+            foreach (['related' => $createRelatedIds, 'upsell' => $createUpsellIds] as $relType => $ids) {
+                if (empty($ids)) {
+                    continue;
+                }
+                $validIds = Product::where('team_id', $teamId)->whereIn('id', $ids)->where('id', '!=', $product->id)->pluck('id')->all();
+                $ordered = array_values(array_filter($ids, fn ($id) => in_array($id, $validIds, true)));
+                $rows = [];
+                foreach ($ordered as $order => $relId) {
+                    $rows[] = [
+                        'team_id' => $teamId,
+                        'product_id' => $product->id,
+                        'related_product_id' => $relId,
+                        'type' => $relType,
+                        'sort_order' => $order,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ];
+                }
+                if (!empty($rows)) {
+                    DB::table('product_relations')->insert($rows);
+                }
+            }
 
             if ($hasVariants && !empty($variants)) {
                 foreach ($variants as $idx => $vData) {
@@ -357,12 +393,32 @@ class ProductController extends Controller
         $categories = ProductCategory::where('team_id', $teamId)->orderBy('name')->get();
         $brands = Brand::where('team_id', $teamId)->orderBy('name')->get();
         $warehouses = Warehouse::where('team_id', $teamId)->where('is_active', true)->orderBy('name')->get();
+        $relatedOptions = Product::where('team_id', $teamId)
+            ->where('id', '!=', $product->id)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'sku']);
+        $relatedIds = DB::table('product_relations')
+            ->where('product_id', $product->id)
+            ->where('type', 'related')
+            ->orderBy('sort_order')
+            ->pluck('related_product_id')
+            ->all();
+        $upsellIds = DB::table('product_relations')
+            ->where('product_id', $product->id)
+            ->where('type', 'upsell')
+            ->orderBy('sort_order')
+            ->pluck('related_product_id')
+            ->all();
 
         return Inertia::render('Products/Edit', [
             'product' => $product,
             'categories' => $categories,
             'brands' => $brands,
             'warehouses' => $warehouses,
+            'relatedOptions' => $relatedOptions,
+            'relatedIds' => $relatedIds,
+            'upsellIds' => $upsellIds,
         ]);
     }
 
@@ -411,6 +467,10 @@ class ProductController extends Controller
             'specifications' => 'nullable|array',
             'specifications.*.label' => 'nullable|string|max:255',
             'specifications.*.value' => 'nullable|string|max:500',
+            'related_product_ids' => 'nullable|array',
+            'related_product_ids.*' => 'integer',
+            'upsell_product_ids' => 'nullable|array',
+            'upsell_product_ids.*' => 'integer',
             'variants' => 'nullable|array',
             'variants.*.id' => 'nullable|integer',
             'variants.*.name' => 'required_if:has_variants,true|string|max:255',
@@ -512,10 +572,47 @@ class ProductController extends Controller
         ));
         $validated['offer_percent'] = (float) ($validated['offer_percent'] ?? 0);
 
-        unset($validated['remove_image'], $validated['variants'], $validated['variant_images'], $validated['gallery_files'], $validated['existing_gallery'], $validated['default_image']);
+        unset($validated['remove_image'], $validated['variants'], $validated['variant_images'], $validated['gallery_files'], $validated['existing_gallery'], $validated['default_image'], $validated['related_product_ids'], $validated['upsell_product_ids']);
 
-        DB::transaction(function () use ($product, $validated, $hasVariants, $variants, $teamId) {
+        $hasRelatedInput = $request->has('related_product_ids');
+        $hasUpsellInput = $request->has('upsell_product_ids');
+        $relatedIdsInput = array_values(array_unique(array_filter(
+            array_map('intval', (array) $request->input('related_product_ids', [])),
+            fn ($id) => $id > 0 && $id !== $product->id
+        )));
+        $upsellIdsInput = array_values(array_unique(array_filter(
+            array_map('intval', (array) $request->input('upsell_product_ids', [])),
+            fn ($id) => $id > 0 && $id !== $product->id
+        )));
+
+        DB::transaction(function () use ($product, $validated, $hasVariants, $variants, $teamId, $hasRelatedInput, $hasUpsellInput, $relatedIdsInput, $upsellIdsInput) {
             $product->update($validated);
+
+            foreach (['related' => [$hasRelatedInput, $relatedIdsInput], 'upsell' => [$hasUpsellInput, $upsellIdsInput]] as $relType => [$shouldSync, $ids]) {
+                if (!$shouldSync) {
+                    continue;
+                }
+                DB::table('product_relations')->where('product_id', $product->id)->where('type', $relType)->delete();
+                if (!empty($ids)) {
+                    $validIds = Product::where('team_id', $teamId)->whereIn('id', $ids)->pluck('id')->all();
+                    $ordered = array_values(array_filter($ids, fn ($id) => in_array($id, $validIds, true)));
+                    $rows = [];
+                    foreach ($ordered as $order => $relId) {
+                        $rows[] = [
+                            'team_id' => $teamId,
+                            'product_id' => $product->id,
+                            'related_product_id' => $relId,
+                            'type' => $relType,
+                            'sort_order' => $order,
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ];
+                    }
+                    if (!empty($rows)) {
+                        DB::table('product_relations')->insert($rows);
+                    }
+                }
+            }
 
             if ($hasVariants) {
                 $savedIds = [];
