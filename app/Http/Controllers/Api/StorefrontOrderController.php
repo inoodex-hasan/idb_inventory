@@ -236,9 +236,15 @@ class StorefrontOrderController extends Controller
             }
 
             $shippingZone = $validated['shipping_zone'] ?? 'inside';
-            $shippingCost = $shippingZone === 'outside'
-                ? (float) SiteSetting::get('ecommerce_shipping_outside', 120)
-                : (float) SiteSetting::get('ecommerce_shipping_inside', 60);
+            $freeThreshold = (float) SiteSetting::get('ecommerce_free_shipping_threshold', 0);
+            $afterDiscount = max(0, $subtotal - $discountAmount);
+            if ($freeThreshold > 0 && $afterDiscount >= $freeThreshold) {
+                $shippingCost = 0.0;
+            } else {
+                $shippingCost = $shippingZone === 'outside'
+                    ? (float) SiteSetting::get('ecommerce_shipping_outside', 120)
+                    : (float) SiteSetting::get('ecommerce_shipping_inside', 60);
+            }
 
             $totalAmount = max(0, round($subtotal - $discountAmount + $shippingCost, 2));
 

@@ -8,6 +8,7 @@ import CurrencyDisplay from '@/Components/CurrencyDisplay.vue';
 import BarcodeCameraModal from '@/Components/BarcodeCameraModal.vue';
 import SerialInputManager from '@/Components/SerialInputManager.vue';
 import ProductGalleryManager from '@/Components/ProductGalleryManager.vue';
+import ProductStorefrontFields from '@/Components/ProductStorefrontFields.vue';
 import { useBarcodeScanner } from '@/Composables/useBarcodeScanner';
 import { playScanSuccess, playScanError } from '@/Utils/sound';
 
@@ -37,8 +38,14 @@ const form = useForm({
     has_variants: false,
     is_serialized: false,
     is_active: true,
+    is_published: false,
+    featured: false,
     image: null,
     description: '',
+    short_description: '',
+    offer_percent: 0,
+    features: [],
+    specifications: [],
     initial_warehouse_id: props.defaultWarehouseId || '',
     initial_stock_quantity: 0,
     initial_serials: '',
@@ -63,7 +70,6 @@ function openVariantSerialModal(variant) {
     isVariantSerialModalOpen.value = true;
 }
 
-const imagePreview = ref(null);
 const galleryNewFiles = ref([]);
 const defaultImageKey = ref('');
 
@@ -73,14 +79,6 @@ watch(galleryNewFiles, (val) => {
 watch(defaultImageKey, (val) => {
     form.default_image = val;
 });
-
-function handleImageChange(e) {
-    const file = e.target.files[0];
-    if (file) {
-        form.image = file;
-        imagePreview.value = URL.createObjectURL(file);
-    }
-}
 
 // Quick Add State
 const isQuickCategoryOpen = ref(false);
@@ -1218,6 +1216,46 @@ required
                             <p class="text-[11px] text-slate-400 mt-0.5">Click "Generate Combinations" above or "+ Add Variant" to build your variant matrix.</p>
                         </div>
                     </div>
+                </div>
+            </div>
+
+            <!-- Description & Storefront Details -->
+            <ProductStorefrontFields
+                v-model:short-description="form.short_description"
+                v-model:description="form.description"
+                v-model:offer-percent="form.offer_percent"
+                v-model:features="form.features"
+                v-model:specifications="form.specifications"
+                :errors="form.errors"
+            />
+
+            <!-- Visibility & Storefront Status -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-3">
+                <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider text-[11px] text-slate-400">
+                    Visibility &amp; Status
+                </h2>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-white transition-all">
+                        <input type="checkbox" v-model="form.is_active" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                        <div>
+                            <span class="text-xs font-bold text-slate-800 block">Active</span>
+                            <span class="text-[10px] text-slate-500">Available in ERP &amp; POS</span>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-white transition-all">
+                        <input type="checkbox" v-model="form.is_published" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                        <div>
+                            <span class="text-xs font-bold text-slate-800 block">Published to Store</span>
+                            <span class="text-[10px] text-slate-500">Visible in storefront API</span>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-white transition-all">
+                        <input type="checkbox" v-model="form.featured" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                        <div>
+                            <span class="text-xs font-bold text-slate-800 block">Featured Product</span>
+                            <span class="text-[10px] text-slate-500">Highlighted on storefront</span>
+                        </div>
+                    </label>
                 </div>
             </div>
 

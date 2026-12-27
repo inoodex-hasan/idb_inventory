@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ContactMessage;
 use App\Models\Coupon;
 use App\Models\NewsletterSubscriber;
 use App\Models\StorefrontBanner;
@@ -110,5 +111,30 @@ class StorefrontMarketingController extends Controller
         ]);
 
         return response()->json(['message' => 'Subscribed successfully.'], 201);
+    }
+
+    public function submitContact(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255',
+            'subject' => 'required|string|max:255',
+            'message' => 'nullable|string|max:5000',
+        ]);
+
+        $contact = ContactMessage::withoutGlobalScopes()->create([
+            'team_id' => $this->teamId(),
+            'name' => trim($validated['name']),
+            'email' => strtolower(trim($validated['email'])),
+            'subject' => trim($validated['subject']),
+            'message' => isset($validated['message']) ? trim($validated['message']) : null,
+            'status' => 'new',
+            'ip_address' => $request->ip(),
+        ]);
+
+        return response()->json([
+            'message' => 'Thank you for contacting us. We will get back to you soon.',
+            'id' => $contact->id,
+        ], 201);
     }
 }

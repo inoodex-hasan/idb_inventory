@@ -21,6 +21,7 @@ const isDeleting = ref(false);
 
 const form = useForm({
     name: '',
+    slug: '',
     description: '',
     image: null,
     remove_image: false,
@@ -68,6 +69,7 @@ function openEditModal(brand) {
     editingBrand.value = brand;
     form.clearErrors();
     form.name = brand.name;
+    form.slug = brand.slug || '';
     form.description = brand.description || '';
     form.image = null;
     form.remove_image = false;
@@ -230,6 +232,7 @@ function executeDeleteBrand() {
                                         </div>
                                         <div>
                                             <span class="font-bold text-slate-900 text-sm block max-w-[180px] lg:max-w-[240px] truncate" :title="b.name">{{ b.name }}</span>
+                                            <span class="text-[10px] text-slate-400 font-mono block truncate">{{ b.slug }}</span>
                                         </div>
                                     </div>
                                 </td>
@@ -351,6 +354,21 @@ function executeDeleteBrand() {
                         />
                         <span v-if="form.errors.name" class="text-[11px] text-rose-500 font-medium mt-1 block">
                             {{ form.errors.name }}
+                        </span>
+                    </div>
+
+                    <div v-if="editingBrand">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">
+                            URL Slug
+                        </label>
+                        <input
+                            type="text"
+                            v-model="form.slug"
+                            placeholder="auto-generated-from-name"
+                            class="w-full px-3.5 py-2 rounded-xl text-xs font-mono border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                        />
+                        <span v-if="form.errors.slug" class="text-[11px] text-rose-500 font-medium mt-1 block">
+                            {{ form.errors.slug }}
                         </span>
                     </div>
 

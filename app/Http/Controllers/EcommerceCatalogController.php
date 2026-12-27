@@ -80,6 +80,7 @@ class EcommerceCatalogController extends Controller
 
         $validated = $request->validate([
             'short_description' => 'nullable|string|max:1000',
+            'description' => 'nullable|string|max:20000',
             'offer_percent' => 'nullable|numeric|min:0|max:100',
             'features' => 'nullable|array',
             'features.*' => 'string|max:500',
@@ -90,13 +91,18 @@ class EcommerceCatalogController extends Controller
             'gallery_images.*' => 'string|max:1000',
         ]);
 
-        $product->update([
+        $updates = [
             'short_description' => $validated['short_description'] ?? null,
             'offer_percent' => $validated['offer_percent'] ?? 0,
             'features' => array_values(array_filter($validated['features'] ?? [])),
             'specifications' => array_values(array_filter($validated['specifications'] ?? [], fn ($s) => !empty($s['label']) && !empty($s['value']))),
             'gallery_images' => array_values(array_filter($validated['gallery_images'] ?? [])),
-        ]);
+        ];
+        if (array_key_exists('description', $validated)) {
+            $updates['description'] = $validated['description'];
+        }
+
+        $product->update($updates);
 
         return back()->with('success', "{$product->name} storefront details updated.");
     }

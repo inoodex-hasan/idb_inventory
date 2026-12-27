@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\ProductCategory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -119,6 +120,7 @@ class ProductCategoryController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
+            'slug' => ['nullable', 'string', 'max:255', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('product_categories', 'slug')->ignore($category->id)->where('team_id', $teamId)],
             'parent_id' => [
                 'nullable',
                 Rule::exists('product_categories', 'id')->where('team_id', $teamId)->whereNot('id', $category->id),
@@ -142,10 +144,19 @@ class ProductCategoryController extends Controller
             'parent_id' => $validated['parent_id'] ?? null,
             'description' => $validated['description'] ?? null,
         ];
+        if (!empty($validated['slug'])) {
+            $updates['slug'] = Str::slug($validated['slug']);
+        }
 
         if ($request->hasFile('image')) {
+            if ($category->image && !str_starts_with($category->image, 'http')) {
+                Storage::disk('public')->delete($category->image);
+            }
             $updates['image'] = app(\App\Services\ImageService::class)->storeAsWebp($request->file('image'), "categories/{$teamId}");
         } elseif ($request->boolean('remove_image')) {
+            if ($category->image && !str_starts_with($category->image, 'http')) {
+                Storage::disk('public')->delete($category->image);
+            }
             $updates['image'] = null;
         }
 

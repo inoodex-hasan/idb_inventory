@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\AuthorizesEcommerce;
+use App\Models\ContactMessage;
 use App\Models\Coupon;
 use App\Models\NewsletterSubscriber;
+use App\Models\ProductReview;
 use App\Models\SiteSetting;
 use App\Models\StorefrontBanner;
 use Illuminate\Http\Request;
@@ -30,7 +32,11 @@ class EcommerceMarketingController extends Controller
             'banners' => StorefrontBanner::where('team_id', $teamId)->orderBy('sort_order')->latest('id')->get(),
             'coupons' => Coupon::where('team_id', $teamId)->latest('id')->get(),
             'subscribers' => NewsletterSubscriber::where('team_id', $teamId)->latest('id')->limit(100)->get(),
+            'messages' => ContactMessage::where('team_id', $teamId)->latest('id')->limit(100)->get(),
+            'reviews' => ProductReview::where('team_id', $teamId)->with('product:id,name,slug')->latest('id')->limit(100)->get(),
             'pages' => [
+                'store_logo' => SiteSetting::get('store_logo', ''),
+                'store_favicon' => SiteSetting::get('store_favicon', ''),
                 'store_tagline' => SiteSetting::get('store_tagline', ''),
                 'store_phone' => SiteSetting::get('store_phone', ''),
                 'store_email' => SiteSetting::get('store_email', ''),
@@ -196,6 +202,10 @@ class EcommerceMarketingController extends Controller
         $this->authorizeAdmin();
 
         $validated = $request->validate([
+            'store_logo_file' => ['nullable', 'image', 'max:3072'],
+            'remove_store_logo' => ['nullable', 'boolean'],
+            'store_favicon_file' => ['nullable', 'image', 'max:2048'],
+            'remove_store_favicon' => ['nullable', 'boolean'],
             'store_tagline' => ['nullable', 'string', 'max:255'],
             'store_phone' => ['nullable', 'string', 'max:50'],
             'store_email' => ['nullable', 'email', 'max:255'],
@@ -213,6 +223,21 @@ class EcommerceMarketingController extends Controller
             'page_return_policy' => ['nullable', 'string', 'max:20000'],
         ]);
 
+        $teamId = Auth::user()->current_team_id;
+        $imageService = app(\App\Services\ImageService::class);
+
+        if ($request->hasFile('store_logo_file')) {
+            SiteSetting::set('store_logo', $imageService->storeAsWebp($request->file('store_logo_file'), "branding/{$teamId}"));
+        } elseif ($request->boolean('remove_store_logo')) {
+            SiteSetting::set('store_logo', '');
+        }
+
+        if ($request->hasFile('store_favicon_file')) {
+            SiteSetting::set('store_favicon', $imageService->storeAsWebp($request->file('store_favicon_file'), "branding/{$teamId}"));
+        } elseif ($request->boolean('remove_store_favicon')) {
+            SiteSetting::set('store_favicon', '');
+        }
+
         foreach ([
             'store_tagline', 'store_phone', 'store_email', 'store_whatsapp',
             'store_address', 'store_hours', 'social_facebook', 'social_instagram',
@@ -225,5 +250,47 @@ class EcommerceMarketingController extends Controller
         Cache::forget('site_settings_shared_payload');
 
         return back()->with('success', 'Storefront pages & branding updated.');
+    }
+
+    public function updateMessageStatus(Request $request, ContactMessage $contactMessage)
+    {
+        $this->authorizeAdmin();
+        abort_if($contactMessage->team_id !== Auth::user()->current_team_id, 403);
+
+        $validated = $request->validate([
+            'status' => 'required|in:new,read,replied',
+        ]);
+
+        $contactMessage->update(['status' => $validated['status']]);
+
+        return back()->with('success', 'Message status updated.');
+    }
+
+    public function destroyMessage(ContactMessage $contactMessage)
+    {
+        $this->authorizeAdmin();
+        abort_if($contactMessage->team_id !== Auth::user()->current_team_id, 403);
+        $contactMessage->delete();
+
+        return back()->with('success', 'Message deleted.');
+    }
+
+    public function toggleReviewApproval(ProductReview $review)
+    {
+        $this->authorizeAdmin();
+        abort_if($review->team_id !== Auth::user()->current_team_id, 403);
+
+        $review->update(['is_approved' => !$review->is_approved]);
+
+        return back()->with('success', $review->is_approved ? 'Review approved.' : 'Review hidden.');
+    }
+
+    public function destroyReview(ProductReview $review)
+    {
+        $this->authorizeAdmin();
+        abort_if($review->team_id !== Auth::user()->current_team_id, 403);
+        $review->delete();
+
+        return back()->with('success', 'Review deleted.');
     }
 }

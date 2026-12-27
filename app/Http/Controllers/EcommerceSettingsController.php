@@ -36,6 +36,7 @@ class EcommerceSettingsController extends Controller
                 'ecommerce_cod_enabled' => (bool) SiteSetting::get('ecommerce_cod_enabled', true),
                 'ecommerce_shipping_inside' => (float) SiteSetting::get('ecommerce_shipping_inside', 60),
                 'ecommerce_shipping_outside' => (float) SiteSetting::get('ecommerce_shipping_outside', 120),
+                'ecommerce_free_shipping_threshold' => (float) SiteSetting::get('ecommerce_free_shipping_threshold', 0),
                 'ecommerce_store_announcement' => SiteSetting::get('ecommerce_store_announcement', ''),
                 'checkout_guard_enabled' => SiteSetting::get('checkout_guard_enabled', '1') === '1',
                 'checkout_guard_duplicate_minutes' => (int) SiteSetting::get('checkout_guard_duplicate_minutes', 10),
@@ -70,6 +71,7 @@ class EcommerceSettingsController extends Controller
             'ecommerce_cod_enabled' => ['boolean'],
             'ecommerce_shipping_inside' => ['required', 'numeric', 'min:0'],
             'ecommerce_shipping_outside' => ['required', 'numeric', 'min:0'],
+            'ecommerce_free_shipping_threshold' => ['nullable', 'numeric', 'min:0'],
             'ecommerce_store_announcement' => ['nullable', 'string', 'max:255'],
             'checkout_guard_enabled' => ['boolean'],
             'checkout_guard_duplicate_minutes' => ['nullable', 'integer', 'min:1', 'max:1440'],
@@ -93,6 +95,7 @@ class EcommerceSettingsController extends Controller
         SiteSetting::set('ecommerce_cod_enabled', $request->boolean('ecommerce_cod_enabled') ? '1' : '0');
         SiteSetting::set('ecommerce_shipping_inside', (string) $validated['ecommerce_shipping_inside']);
         SiteSetting::set('ecommerce_shipping_outside', (string) $validated['ecommerce_shipping_outside']);
+        SiteSetting::set('ecommerce_free_shipping_threshold', (string) ($validated['ecommerce_free_shipping_threshold'] ?? 0));
         SiteSetting::set('ecommerce_store_announcement', (string) ($validated['ecommerce_store_announcement'] ?? ''));
         SiteSetting::set('checkout_guard_enabled', $request->boolean('checkout_guard_enabled') ? '1' : '0');
         SiteSetting::set('checkout_guard_duplicate_minutes', (string) ($validated['checkout_guard_duplicate_minutes'] ?? 10));

@@ -29,6 +29,7 @@ const form = useForm({
     ecommerce_cod_enabled: Boolean(props.settings?.ecommerce_cod_enabled),
     ecommerce_shipping_inside: props.settings?.ecommerce_shipping_inside ?? 60,
     ecommerce_shipping_outside: props.settings?.ecommerce_shipping_outside ?? 120,
+    ecommerce_free_shipping_threshold: props.settings?.ecommerce_free_shipping_threshold ?? 0,
     ecommerce_store_announcement: props.settings?.ecommerce_store_announcement || '',
     checkout_guard_enabled: Boolean(props.settings?.checkout_guard_enabled ?? true),
     checkout_guard_duplicate_minutes: props.settings?.checkout_guard_duplicate_minutes ?? 10,
@@ -137,6 +138,10 @@ const removeIncomplete = (item) => {
                         <div>
                             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Shipping (Outside City)</label>
                             <input v-model="form.ecommerce_shipping_outside" type="number" min="0" step="0.01" required class="w-full rounded-xl border-slate-300 text-sm" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Free Shipping Threshold (0 = Disabled)</label>
+                            <input v-model="form.ecommerce_free_shipping_threshold" type="number" min="0" step="0.01" class="w-full rounded-xl border-slate-300 text-sm" />
                         </div>
                     </div>
                     <label class="flex items-center gap-2.5 cursor-pointer pt-2">

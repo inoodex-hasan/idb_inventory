@@ -7,7 +7,9 @@ use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class BrandController extends Controller
@@ -115,6 +117,7 @@ class BrandController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
+            'slug' => ['nullable', 'string', 'max:255', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('brands', 'slug')->ignore($brand->id)->where('team_id', $teamId)],
             'description' => 'nullable|string|max:500',
             'image' => 'nullable|image|max:5120',
             'remove_image' => 'nullable|boolean',
@@ -124,10 +127,19 @@ class BrandController extends Controller
             'name' => $validated['name'],
             'description' => $validated['description'] ?? null,
         ];
+        if (!empty($validated['slug'])) {
+            $updates['slug'] = Str::slug($validated['slug']);
+        }
 
         if ($request->hasFile('image')) {
+            if ($brand->image && !str_starts_with($brand->image, 'http')) {
+                Storage::disk('public')->delete($brand->image);
+            }
             $updates['image'] = app(\App\Services\ImageService::class)->storeAsWebp($request->file('image'), "brands/{$teamId}");
         } elseif ($request->boolean('remove_image')) {
+            if ($brand->image && !str_starts_with($brand->image, 'http')) {
+                Storage::disk('public')->delete($brand->image);
+            }
             $updates['image'] = null;
         }
 

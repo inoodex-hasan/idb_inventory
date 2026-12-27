@@ -7,6 +7,7 @@ import Modal from '@/Components/Modal.vue';
 import CurrencyDisplay from '@/Components/CurrencyDisplay.vue';
 import BarcodeCameraModal from '@/Components/BarcodeCameraModal.vue';
 import ProductGalleryManager from '@/Components/ProductGalleryManager.vue';
+import ProductStorefrontFields from '@/Components/ProductStorefrontFields.vue';
 import { useBarcodeScanner } from '@/Composables/useBarcodeScanner';
 import { playScanSuccess, playScanError } from '@/Utils/sound';
 
@@ -19,6 +20,7 @@ const props = defineProps({
 
 const form = useForm({
     name: props.product.name,
+    slug: props.product.slug || '',
     sku: props.product.sku,
     barcode: props.product.barcode || '',
     category_id: props.product.category_id || '',
@@ -32,6 +34,8 @@ const form = useForm({
     has_variants: Boolean(props.product.has_variants),
     is_serialized: Boolean(props.product.is_serialized),
     is_active: Boolean(props.product.is_active),
+    is_published: Boolean(props.product.is_published),
+    featured: Boolean(props.product.featured),
     image: null,
     remove_image: false,
     gallery_files: [],
@@ -39,6 +43,10 @@ const form = useForm({
     default_image: props.product.image || '',
     variant_images: {},
     description: props.product.description || '',
+    short_description: props.product.short_description || '',
+    offer_percent: props.product.offer_percent ?? 0,
+    features: Array.isArray(props.product.features) ? [...props.product.features] : [],
+    specifications: Array.isArray(props.product.specifications) ? props.product.specifications.map(s => ({ label: s?.label || '', value: s?.value || '' })) : [],
     variants: (props.product.variants || []).map(v => ({
         id: v.id,
         name: v.name,
@@ -50,11 +58,9 @@ const form = useForm({
         total_stock: Number(v.total_stock ?? 0),
         is_active: Boolean(v.is_active),
         image_url: v.image_url || null,
+        remove_image: false,
     })),
 });
-
-const imagePreview = ref(props.product.image_url || null);
-const imageLoadFailed = ref(false);
 
 const toUrl = (p) => (!p ? '' : (p.startsWith('http://') || p.startsWith('https://') || p.startsWith('/')) ? p : `/storage/${p}`);
 const initialExisting = [];
@@ -82,23 +88,6 @@ watch(galleryNewFiles, (val) => {
 watch(defaultImageKey, (val) => {
     form.default_image = val;
 });
-
-function handleImageChange(e) {
-    const file = e.target.files[0];
-    if (file) {
-        form.image = file;
-        form.remove_image = false;
-        imageLoadFailed.value = false;
-        imagePreview.value = URL.createObjectURL(file);
-    }
-}
-
-function removeImage() {
-    form.image = null;
-    form.remove_image = true;
-    imagePreview.value = null;
-    imageLoadFailed.value = false;
-}
 
 // Quick Add State
 const isQuickCategoryOpen = ref(false);
@@ -429,6 +418,17 @@ function submit() {
                             class="w-full px-3 py-2 rounded-xl text-xs border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                         />
                         <p v-if="form.errors.name" class="text-[11px] text-rose-600 mt-1">{{ form.errors.name }}</p>
+                    </div>
+
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">URL Slug</label>
+                        <input
+                            type="text"
+                            v-model="form.slug"
+                            placeholder="auto-generated-from-name"
+                            class="w-full px-3 py-2 rounded-xl text-xs font-mono border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                        />
+                        <p v-if="form.errors.slug" class="text-[11px] text-rose-600 mt-1">{{ form.errors.slug }}</p>
                     </div>
 
                     <!-- Product Images (Multiple + Set Default + Remove) -->
@@ -900,11 +900,12 @@ function submit() {
                                                     placeholder="Barcode"
                                                     class="w-full px-2 py-1 text-xs font-mono rounded-lg border border-slate-200 focus:border-violet-500 focus:ring-1 focus:ring-violet-500"
                                                 />
-                                                <img v-if="v.image_url && !form.variant_images[vIdx]" :src="v.image_url" alt="" title="Current variant image" class="shrink-0 h-6 w-6 rounded object-cover border border-slate-200" @error="$event.target.style.display = 'none'" />
+                                                <img v-if="v.image_url && !v.remove_image && !form.variant_images[vIdx]" :src="v.image_url" alt="" title="Current variant image" class="shrink-0 h-6 w-6 rounded object-cover border border-slate-200" @error="$event.target.style.display = 'none'" />
                                                 <label class="shrink-0 cursor-pointer px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[10px] font-semibold text-slate-600" title="Variant Image (WebP)">
                                                     <span>{{ form.variant_images[vIdx] ? '✓ Img' : '+ Img' }}</span>
-                                                    <input type="file" accept="image/*" class="hidden" @change="e => { if (e.target.files[0]) form.variant_images[vIdx] = e.target.files[0]; }" />
+                                                    <input type="file" accept="image/*" class="hidden" @change="e => { if (e.target.files[0]) { form.variant_images[vIdx] = e.target.files[0]; v.remove_image = false; } }" />
                                                 </label>
+                                                <button v-if="(v.image_url && !v.remove_image) || form.variant_images[vIdx]" type="button" @click="v.remove_image = true; delete form.variant_images[vIdx];" class="shrink-0 px-1.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-[10px] font-bold" title="Remove variant image">&times;</button>
                                             </div>
                                         </td>
                                         <td class="py-2 px-3">
@@ -962,6 +963,46 @@ function submit() {
                             <p class="text-[11px] text-slate-400 mt-0.5">Click "Generate Combinations" above or "+ Add Variant" to build your variant matrix.</p>
                         </div>
                     </div>
+                </div>
+            </div>
+
+            <!-- Description & Storefront Details -->
+            <ProductStorefrontFields
+                v-model:short-description="form.short_description"
+                v-model:description="form.description"
+                v-model:offer-percent="form.offer_percent"
+                v-model:features="form.features"
+                v-model:specifications="form.specifications"
+                :errors="form.errors"
+            />
+
+            <!-- Visibility & Storefront Status -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-3">
+                <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider text-[11px] text-slate-400">
+                    Visibility &amp; Status
+                </h2>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-white transition-all">
+                        <input type="checkbox" v-model="form.is_active" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                        <div>
+                            <span class="text-xs font-bold text-slate-800 block">Active</span>
+                            <span class="text-[10px] text-slate-500">Available in ERP &amp; POS</span>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-white transition-all">
+                        <input type="checkbox" v-model="form.is_published" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                        <div>
+                            <span class="text-xs font-bold text-slate-800 block">Published to Store</span>
+                            <span class="text-[10px] text-slate-500">Visible in storefront API</span>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-white transition-all">
+                        <input type="checkbox" v-model="form.featured" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                        <div>
+                            <span class="text-xs font-bold text-slate-800 block">Featured Product</span>
+                            <span class="text-[10px] text-slate-500">Highlighted on storefront</span>
+                        </div>
+                    </label>
                 </div>
             </div>
 

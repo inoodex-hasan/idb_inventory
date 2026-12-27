@@ -288,6 +288,10 @@ Route::middleware([
     Route::put('/ecommerce/marketing/coupons/{coupon}', [EcommerceMarketingController::class, 'updateCoupon'])->name('ecommerce.marketing.coupons.update');
     Route::delete('/ecommerce/marketing/coupons/{coupon}', [EcommerceMarketingController::class, 'destroyCoupon'])->name('ecommerce.marketing.coupons.destroy');
     Route::post('/ecommerce/marketing/pages', [EcommerceMarketingController::class, 'updatePages'])->name('ecommerce.marketing.pages.update');
+    Route::post('/ecommerce/marketing/messages/{contactMessage}/status', [EcommerceMarketingController::class, 'updateMessageStatus'])->name('ecommerce.marketing.messages.status');
+    Route::delete('/ecommerce/marketing/messages/{contactMessage}', [EcommerceMarketingController::class, 'destroyMessage'])->name('ecommerce.marketing.messages.destroy');
+    Route::post('/ecommerce/marketing/reviews/{review}/toggle', [EcommerceMarketingController::class, 'toggleReviewApproval'])->name('ecommerce.marketing.reviews.toggle');
+    Route::delete('/ecommerce/marketing/reviews/{review}', [EcommerceMarketingController::class, 'destroyReview'])->name('ecommerce.marketing.reviews.destroy');
 
     // E-Commerce Protection & Recovery
     Route::get('/ecommerce/incomplete-checkouts', [EcommerceProtectionController::class, 'incompleteCheckouts'])->name('ecommerce.incomplete-checkouts.index');

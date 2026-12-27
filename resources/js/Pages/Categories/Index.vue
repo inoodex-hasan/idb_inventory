@@ -23,6 +23,7 @@ const isDeleting = ref(false);
 
 const form = useForm({
     name: '',
+    slug: '',
     parent_id: '',
     description: '',
     image: null,
@@ -74,6 +75,7 @@ function openEditModal(cat) {
     editingCategory.value = cat;
     form.clearErrors();
     form.name = cat.name;
+    form.slug = cat.slug || '';
     form.parent_id = cat.parent_id ? String(cat.parent_id) : '';
     form.description = cat.description || '';
     form.image = null;
@@ -252,6 +254,7 @@ const availableParentOptions = computed(() => {
                                         </div>
                                         <div>
                                             <span class="font-bold text-slate-900 text-sm block max-w-[180px] lg:max-w-[240px] truncate" :title="cat.name">{{ cat.name }}</span>
+                                            <span class="text-[10px] text-slate-400 font-mono block truncate">{{ cat.slug }}</span>
                                         </div>
                                     </div>
                                 </td>
@@ -399,6 +402,21 @@ const availableParentOptions = computed(() => {
                         />
                         <span v-if="form.errors.name" class="text-[11px] text-rose-500 font-medium mt-1 block">
                             {{ form.errors.name }}
+                        </span>
+                    </div>
+
+                    <div v-if="editingCategory">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">
+                            URL Slug
+                        </label>
+                        <input
+                            type="text"
+                            v-model="form.slug"
+                            placeholder="auto-generated-from-name"
+                            class="w-full px-3.5 py-2 rounded-xl text-xs font-mono border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                        />
+                        <span v-if="form.errors.slug" class="text-[11px] text-rose-500 font-medium mt-1 block">
+                            {{ form.errors.slug }}
                         </span>
                     </div>
 

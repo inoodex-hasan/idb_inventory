@@ -142,11 +142,20 @@ class ProductController extends Controller
             'has_variants' => 'nullable|boolean',
             'is_serialized' => 'boolean',
             'is_active' => 'boolean',
+            'is_published' => 'boolean',
+            'featured' => 'boolean',
             'image' => 'nullable|image|max:3072',
             'gallery_files' => 'nullable|array|max:15',
             'gallery_files.*' => 'image|max:5120',
             'default_image' => 'nullable|string|max:500',
-            'description' => 'nullable|string|max:1000',
+            'description' => 'nullable|string|max:20000',
+            'short_description' => 'nullable|string|max:1000',
+            'offer_percent' => 'nullable|numeric|min:0|max:100',
+            'features' => 'nullable|array',
+            'features.*' => 'nullable|string|max:500',
+            'specifications' => 'nullable|array',
+            'specifications.*.label' => 'nullable|string|max:255',
+            'specifications.*.value' => 'nullable|string|max:500',
             'initial_warehouse_id' => ['nullable', Rule::exists('warehouses', 'id')->where('team_id', $teamId)],
             'initial_stock_quantity' => 'nullable|numeric|min:0',
             'initial_serials' => 'nullable|string',
@@ -189,6 +198,8 @@ class ProductController extends Controller
         $validated['has_variants'] = $hasVariants;
         $validated['is_serialized'] = $validated['is_serialized'] ?? false;
         $validated['is_active'] = $validated['is_active'] ?? true;
+        $validated['is_published'] = $validated['is_published'] ?? false;
+        $validated['featured'] = $validated['featured'] ?? false;
 
         $initialWarehouseId = $validated['initial_warehouse_id'] ?? null;
         $initialStockQty = (float) ($validated['initial_stock_quantity'] ?? 0);
@@ -220,6 +231,13 @@ class ProductController extends Controller
                 }
             }
         }
+
+        $validated['features'] = array_values(array_filter(array_map('trim', (array) ($validated['features'] ?? []))));
+        $validated['specifications'] = array_values(array_filter(
+            (array) ($validated['specifications'] ?? []),
+            fn ($s) => is_array($s) && trim((string) ($s['label'] ?? '')) !== '' && trim((string) ($s['value'] ?? '')) !== ''
+        ));
+        $validated['offer_percent'] = (float) ($validated['offer_percent'] ?? 0);
 
         unset($validated['initial_warehouse_id'], $validated['initial_stock_quantity'], $validated['initial_serials'], $validated['variants'], $validated['variant_images'], $validated['gallery_files'], $validated['default_image']);
 
@@ -362,6 +380,7 @@ class ProductController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
+            'slug' => ['nullable', 'string', 'max:255', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('products', 'slug')->ignore($product->id)->where('team_id', $teamId)],
             'sku' => ['required', 'string', 'max:100', Rule::unique('products', 'sku')->ignore($product->id)->where('team_id', $teamId)],
             'barcode' => 'nullable|string|max:100',
             'category_id' => ['nullable', Rule::exists('product_categories', 'id')->where('team_id', $teamId)],
@@ -375,6 +394,8 @@ class ProductController extends Controller
             'has_variants' => 'nullable|boolean',
             'is_serialized' => 'boolean',
             'is_active' => 'boolean',
+            'is_published' => 'boolean',
+            'featured' => 'boolean',
             'image' => 'nullable|image|max:3072',
             'remove_image' => 'nullable|boolean',
             'gallery_files' => 'nullable|array|max:15',
@@ -382,7 +403,14 @@ class ProductController extends Controller
             'existing_gallery' => 'nullable|array',
             'existing_gallery.*' => 'string|max:1000',
             'default_image' => 'nullable|string|max:500',
-            'description' => 'nullable|string|max:1000',
+            'description' => 'nullable|string|max:20000',
+            'short_description' => 'nullable|string|max:1000',
+            'offer_percent' => 'nullable|numeric|min:0|max:100',
+            'features' => 'nullable|array',
+            'features.*' => 'nullable|string|max:500',
+            'specifications' => 'nullable|array',
+            'specifications.*.label' => 'nullable|string|max:255',
+            'specifications.*.value' => 'nullable|string|max:500',
             'variants' => 'nullable|array',
             'variants.*.id' => 'nullable|integer',
             'variants.*.name' => 'required_if:has_variants,true|string|max:255',
@@ -393,6 +421,7 @@ class ProductController extends Controller
             'variants.*.unit_price' => 'nullable|numeric|min:0',
             'variants.*.selling_price' => 'nullable|numeric|min:0',
             'variants.*.is_active' => 'boolean',
+            'variants.*.remove_image' => 'nullable|boolean',
             'variant_images' => 'nullable|array',
             'variant_images.*' => 'nullable|image|max:3072',
         ]);
@@ -420,10 +449,21 @@ class ProductController extends Controller
         }
 
         $validated['unit_price'] = $validated['selling_price'];
+        if (!empty($validated['slug'])) {
+            $validated['slug'] = Str::slug($validated['slug']);
+        } else {
+            unset($validated['slug']);
+        }
         $validated['warranty_days'] = (int) ($validated['warranty_days'] ?? 0);
         $validated['has_variants'] = $hasVariants;
         $validated['is_serialized'] = $validated['is_serialized'] ?? false;
         $validated['is_active'] = $validated['is_active'] ?? true;
+        if ($request->has('is_published')) {
+            $validated['is_published'] = $request->boolean('is_published');
+        }
+        if ($request->has('featured')) {
+            $validated['featured'] = $request->boolean('featured');
+        }
 
         if ($request->boolean('remove_image')) {
             if ($product->image) {
@@ -465,6 +505,13 @@ class ProductController extends Controller
             $validated['gallery_images'] = array_values(array_filter($all, fn ($p) => $p !== $primary));
         }
 
+        $validated['features'] = array_values(array_filter(array_map('trim', (array) ($validated['features'] ?? []))));
+        $validated['specifications'] = array_values(array_filter(
+            (array) ($validated['specifications'] ?? []),
+            fn ($s) => is_array($s) && trim((string) ($s['label'] ?? '')) !== '' && trim((string) ($s['value'] ?? '')) !== ''
+        ));
+        $validated['offer_percent'] = (float) ($validated['offer_percent'] ?? 0);
+
         unset($validated['remove_image'], $validated['variants'], $validated['variant_images'], $validated['gallery_files'], $validated['existing_gallery'], $validated['default_image']);
 
         DB::transaction(function () use ($product, $validated, $hasVariants, $variants, $teamId) {
@@ -503,6 +550,11 @@ class ProductController extends Controller
                                     \Illuminate\Support\Facades\Storage::disk('public')->delete($existing->image);
                                 }
                                 $updateData['image'] = $uploadedVariantImage;
+                            } elseif (!empty($vData['remove_image'])) {
+                                if ($existing->image) {
+                                    \Illuminate\Support\Facades\Storage::disk('public')->delete($existing->image);
+                                }
+                                $updateData['image'] = null;
                             }
                             $existing->update($updateData);
                             $savedIds[] = $existing->id;

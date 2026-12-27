@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Brand;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\ProductReview;
 use App\Models\SiteSetting;
 use App\Models\StockLevel;
 use App\Models\Team;
@@ -36,18 +37,35 @@ class StorefrontController extends Controller
         return max(0, (int) $query->selectRaw('COALESCE(SUM(quantity - COALESCE(reserved_quantity, 0)), 0) as qty')->value('qty'));
     }
 
+    private function formatGalleryUrls(?array $paths): array
+    {
+        return array_values(array_map(function ($p) {
+            $p = (string) $p;
+            if (str_starts_with($p, 'http://') || str_starts_with($p, 'https://') || str_starts_with($p, '/storage/')) {
+                return $p;
+            }
+            return '/storage/' . ltrim($p, '/');
+        }, array_filter($paths ?? [])));
+    }
+
     public function settings(): JsonResponse
     {
         $team = Team::first();
+        $logo = SiteSetting::get('store_logo', '') ?: ($team?->logo_path ?? '');
+        $favicon = SiteSetting::get('store_favicon', '');
+        $toUrl = fn (string $p) => $p === '' ? null : ((str_starts_with($p, 'http://') || str_starts_with($p, 'https://')) ? $p : '/storage/' . ltrim($p, '/'));
 
         return response()->json([
             'store_name' => $team?->name ?? config('app.name'),
             'tagline' => (string) SiteSetting::get('store_tagline', ''),
+            'logo_url' => $toUrl((string) $logo),
+            'favicon_url' => $toUrl((string) $favicon),
             'currency_code' => $team?->currency_code ?? 'BDT',
             'currency_symbol' => $team?->currency_symbol ?? '৳',
             'cod_enabled' => SiteSetting::get('ecommerce_cod_enabled', '1') === '1',
             'shipping_inside' => (float) SiteSetting::get('ecommerce_shipping_inside', 60),
             'shipping_outside' => (float) SiteSetting::get('ecommerce_shipping_outside', 120),
+            'free_shipping_threshold' => (float) SiteSetting::get('ecommerce_free_shipping_threshold', 0),
             'announcement' => (string) SiteSetting::get('ecommerce_store_announcement', ''),
             'checkout_guard_enabled' => SiteSetting::get('checkout_guard_enabled', '1') === '1',
             'contact' => [
@@ -189,7 +207,7 @@ class StorefrontController extends Controller
                 'offer_percent' => (float) ($product->offer_percent ?? 0),
                 'featured' => (bool) $product->featured,
                 'image_url' => $product->image_url,
-                'gallery_images' => $product->gallery_images ?? [],
+                'gallery_images' => $this->formatGalleryUrls($product->gallery_images),
                 'category' => $product->category,
                 'brand' => $product->brand,
                 'stock' => max(0, (int) ($stockMap[$product->id] ?? 0)),
@@ -234,7 +252,7 @@ class StorefrontController extends Controller
             'warranty_days' => (int) ($product->warranty_days ?? 0),
             'featured' => (bool) $product->featured,
             'image_url' => $product->image_url,
-            'gallery_images' => $product->gallery_images ?? [],
+            'gallery_images' => $this->formatGalleryUrls($product->gallery_images),
             'specifications' => $product->specifications ?? [],
             'features' => $product->features ?? [],
             'category' => $product->category,
@@ -244,12 +262,74 @@ class StorefrontController extends Controller
         ]);
     }
 
+    public function productReviews(string $slug): JsonResponse
+    {
+        $product = Product::withoutGlobalScopes()
+            ->where('team_id', $this->teamId())
+            ->where('slug', $slug)
+            ->where('is_active', true)
+            ->where('is_published', true)
+            ->whereNull('deleted_at')
+            ->firstOrFail(['id']);
+
+        $reviews = ProductReview::withoutGlobalScopes()
+            ->where('team_id', $this->teamId())
+            ->where('product_id', $product->id)
+            ->where('is_approved', true)
+            ->latest('id')
+            ->get(['id', 'reviewer_name', 'rating', 'comment', 'created_at']);
+
+        $avg = $reviews->count() > 0 ? round((float) $reviews->avg('rating'), 1) : 0.0;
+
+        return response()->json([
+            'data' => $reviews,
+            'meta' => [
+                'total' => $reviews->count(),
+                'average_rating' => $avg,
+            ],
+        ]);
+    }
+
+    public function storeReview(Request $request, string $slug): JsonResponse
+    {
+        $product = Product::withoutGlobalScopes()
+            ->where('team_id', $this->teamId())
+            ->where('slug', $slug)
+            ->where('is_active', true)
+            ->where('is_published', true)
+            ->whereNull('deleted_at')
+            ->firstOrFail(['id']);
+
+        $validated = $request->validate([
+            'reviewer_name' => 'required|string|max:255',
+            'reviewer_email' => 'nullable|email|max:255',
+            'rating' => 'required|integer|min:1|max:5',
+            'comment' => 'nullable|string|max:2000',
+        ]);
+
+        $review = ProductReview::withoutGlobalScopes()->create([
+            'team_id' => $this->teamId(),
+            'product_id' => $product->id,
+            'user_id' => $request->user('sanctum')?->id,
+            'reviewer_name' => trim($validated['reviewer_name']),
+            'reviewer_email' => isset($validated['reviewer_email']) ? strtolower(trim($validated['reviewer_email'])) : null,
+            'rating' => (int) $validated['rating'],
+            'comment' => isset($validated['comment']) ? trim($validated['comment']) : null,
+            'is_approved' => false,
+        ]);
+
+        return response()->json([
+            'message' => 'Thank you! Your review has been submitted for approval.',
+            'id' => $review->id,
+        ], 201);
+    }
+
     public function categories(): JsonResponse
     {
         $teamId = $this->teamId();
 
         $categories = ProductCategory::withoutGlobalScopes()
-            ->select('id', 'name', 'slug', 'image', 'parent_id')
+            ->select('id', 'name', 'slug', 'description', 'image', 'parent_id')
             ->where('team_id', $teamId)
             ->withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_published', true)])
             ->orderBy('name')
@@ -258,6 +338,7 @@ class StorefrontController extends Controller
                 'id' => $c->id,
                 'name' => $c->name,
                 'slug' => $c->slug,
+                'description' => $c->description,
                 'parent_id' => $c->parent_id,
                 'image_url' => $c->image_url,
                 'products_count' => (int) ($c->products_count ?? 0),
@@ -278,7 +359,7 @@ class StorefrontController extends Controller
         $teamId = $this->teamId();
 
         $brands = Brand::withoutGlobalScopes()
-            ->select('id', 'name', 'slug', 'image')
+            ->select('id', 'name', 'slug', 'description', 'image')
             ->where('team_id', $teamId)
             ->withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_published', true)])
             ->orderBy('name')
@@ -287,6 +368,7 @@ class StorefrontController extends Controller
                 'id' => $b->id,
                 'name' => $b->name,
                 'slug' => $b->slug,
+                'description' => $b->description,
                 'image_url' => $b->image_url,
                 'products_count' => (int) ($b->products_count ?? 0),
             ]);
