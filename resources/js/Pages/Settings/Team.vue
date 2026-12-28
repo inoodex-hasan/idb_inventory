@@ -1,6 +1,6 @@
 <script setup>
-import { ref, computed } from 'vue';
-import { Head, useForm, router } from '@inertiajs/vue3';
+import { ref, computed, watch } from 'vue';
+import { Head, useForm, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Modal from '@/Components/Modal.vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
@@ -17,6 +17,72 @@ const props = defineProps({
     canManage: Boolean,
     currentUserId: Number,
 });
+
+const page = usePage();
+
+// Persistent Credentials Modal (stays open until manually closed)
+const credentialsModal = ref(null);
+const copiedField = ref('');
+
+watch(() => page.props.flash?.generated_credentials, (creds) => {
+    if (creds?.password) {
+        credentialsModal.value = { ...creds };
+        copiedField.value = '';
+    }
+}, { immediate: true });
+
+function closeCredentialsModal() {
+    credentialsModal.value = null;
+    copiedField.value = '';
+}
+
+async function copyText(text, field) {
+    try {
+        await navigator.clipboard.writeText(text);
+        copiedField.value = field;
+        setTimeout(() => { if (copiedField.value === field) copiedField.value = ''; }, 2000);
+    } catch (e) {
+        // Fallback if clipboard API unavailable
+    }
+}
+
+// Change Password Modal State
+const isPasswordModalOpen = ref(false);
+const passwordMember = ref(null);
+const showNewPassword = ref(false);
+const passwordForm = useForm({
+    password: '',
+});
+
+function openPasswordModal(member) {
+    passwordMember.value = member;
+    passwordForm.reset();
+    passwordForm.clearErrors();
+    showNewPassword.value = true;
+    isPasswordModalOpen.value = true;
+}
+
+function generateRandomPassword() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    let pwd = '';
+    for (let i = 0; i < 10; i++) {
+        pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    passwordForm.password = pwd;
+    showNewPassword.value = true;
+}
+
+function submitPasswordUpdate() {
+    if (!passwordMember.value) return;
+    passwordForm.put(route('settings.team.members.password', passwordMember.value.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            isPasswordModalOpen.value = false;
+            passwordMember.value = null;
+            passwordForm.reset();
+        },
+    });
+}
 
 // Custom Roles & Permissions management
 const showCustomRoleModal = ref(false);
@@ -308,6 +374,15 @@ function executeRemoveMember() {
                                                 <span>{{ member.is_owner ? 'Assign Branch' : 'Change Role & Branch' }}</span>
                                             </button>
                                             <button
+                                                @click="openPasswordModal(member)"
+                                                class="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-amber-700 hover:bg-amber-50 font-semibold transition-colors"
+                                            >
+                                                <svg class="w-4 h-4 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                                                </svg>
+                                                <span>Change Password</span>
+                                            </button>
+                                            <button
                                                 v-if="!member.is_owner"
                                                 @click="removeMember(member)"
                                                 class="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-rose-600 hover:bg-rose-50 font-semibold transition-colors"
@@ -522,6 +597,118 @@ class="w-full text-xs px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-x
                             class="w-full sm:w-auto px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm transition disabled:opacity-50 text-center cursor-pointer"
                         >
                             {{ roleForm.processing ? 'Saving...' : 'Update Settings' }}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </Modal>
+
+        <!-- Persistent Staff Login Credentials Modal (stays until closed) -->
+        <Modal :show="!!credentialsModal" @close="closeCredentialsModal" :closeable="false" max-width="md">
+            <div v-if="credentialsModal" class="p-6 space-y-4">
+                <div class="flex items-start justify-between pb-3 border-b border-slate-100">
+                    <div>
+                        <h3 class="text-base font-extrabold text-slate-900">{{ credentialsModal.title || 'Staff Login Credentials' }}</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Save or share these credentials now. This window stays open until you close it.</p>
+                    </div>
+                    <button type="button" @click="closeCredentialsModal" class="text-slate-400 hover:text-slate-600 p-1 text-lg leading-none cursor-pointer">&times;</button>
+                </div>
+
+                <div class="space-y-3 text-xs">
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Name</div>
+                        <div class="font-bold text-slate-900 mt-0.5">{{ credentialsModal.name }}</div>
+                    </div>
+
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Email</div>
+                            <div class="font-mono font-bold text-slate-900 mt-0.5 break-all">{{ credentialsModal.email }}</div>
+                        </div>
+                        <button type="button" @click="copyText(credentialsModal.email, 'email')" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 text-[11px] font-bold text-slate-700 cursor-pointer">
+                            {{ copiedField === 'email' ? 'Copied!' : 'Copy' }}
+                        </button>
+                    </div>
+
+                    <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-amber-700">Password</div>
+                            <div class="font-mono font-extrabold text-sm text-amber-950 mt-0.5 select-all break-all">{{ credentialsModal.password }}</div>
+                        </div>
+                        <button type="button" @click="copyText(credentialsModal.password, 'password')" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-[11px] font-bold text-amber-900 cursor-pointer">
+                            {{ copiedField === 'password' ? 'Copied!' : 'Copy' }}
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="copyText(`Email: ${credentialsModal.email}\nPassword: ${credentialsModal.password}`, 'all')"
+                        class="px-3.5 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition cursor-pointer"
+                    >
+                        {{ copiedField === 'all' ? 'Copied Both!' : 'Copy Email & Password' }}
+                    </button>
+                    <button
+                        type="button"
+                        @click="closeCredentialsModal"
+                        class="px-5 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm transition cursor-pointer"
+                    >
+                        Done, Close
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
+        <!-- Change Member Password Modal -->
+        <Modal :show="isPasswordModalOpen" @close="isPasswordModalOpen = false" max-width="md">
+            <div class="p-4 sm:p-6 space-y-4">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <div>
+                        <h3 class="text-base font-extrabold text-slate-900">Change Password</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Set a new login password for {{ passwordMember?.name }}</p>
+                    </div>
+                    <button type="button" @click="isPasswordModalOpen = false" class="text-slate-400 hover:text-slate-600 p-1 text-lg leading-none cursor-pointer">&times;</button>
+                </div>
+
+                <form @submit.prevent="submitPasswordUpdate" class="space-y-4 text-xs">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="font-semibold text-slate-700">New Password *</label>
+                            <button type="button" @click="generateRandomPassword" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer">
+                                Generate Random
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input
+                                v-model="passwordForm.password"
+                                :type="showNewPassword ? 'text' : 'password'"
+                                required
+                                minlength="6"
+                                placeholder="Minimum 6 characters"
+                                class="flex-1 text-xs font-mono px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+                            />
+                            <button type="button" @click="showNewPassword = !showNewPassword" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">
+                                {{ showNewPassword ? 'Hide' : 'Show' }}
+                            </button>
+                        </div>
+                        <p v-if="passwordForm.errors.password" class="text-rose-500 text-[11px] mt-1">{{ passwordForm.errors.password }}</p>
+                    </div>
+
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                        <button
+                            type="button"
+                            @click="isPasswordModalOpen = false"
+                            class="w-full sm:w-auto px-4 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition cursor-pointer"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            :disabled="passwordForm.processing"
+                            class="w-full sm:w-auto px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm transition disabled:opacity-50 cursor-pointer"
+                        >
+                            {{ passwordForm.processing ? 'Saving...' : 'Update Password' }}
                         </button>
                     </div>
                 </form>

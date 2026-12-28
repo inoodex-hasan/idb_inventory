@@ -84,6 +84,7 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
                 'warning' => fn () => $request->session()->get('warning'),
+                'generated_credentials' => fn () => $request->session()->get('generated_credentials'),
             ],
             'site' => function () {
                 return \Illuminate\Support\Facades\Cache::remember('site_settings_shared_payload', 3600, function () {

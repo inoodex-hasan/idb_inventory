@@ -256,6 +256,7 @@ Route::middleware([
     Route::get('/settings/team', [TeamMemberController::class, 'index'])->name('settings.team');
     Route::post('/settings/team/members', [TeamMemberController::class, 'addMember'])->name('settings.team.members.add');
     Route::put('/settings/team/members/{user}', [TeamMemberController::class, 'updateRole'])->name('settings.team.members.update');
+    Route::put('/settings/team/members/{user}/password', [TeamMemberController::class, 'updatePassword'])->name('settings.team.members.password');
     Route::delete('/settings/team/members/{user}', [TeamMemberController::class, 'removeMember'])->name('settings.team.members.remove');
     Route::get('/teams/{team}', [TeamMemberController::class, 'index'])->name('teams.show');
     Route::post('/settings/team/roles', [TeamMemberController::class, 'storeRole'])->name('settings.team.roles.store');

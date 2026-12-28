@@ -222,11 +222,56 @@ class TeamMemberController extends Controller
             $memberUser->forceFill(['current_team_id' => $team->id])->save();
         }
 
-        $successMsg = $tempPassword
-            ? "New user {$memberUser->name} invited to {$team->name}. Temporary login password: {$tempPassword}"
-            : "Member {$memberUser->name} successfully added to {$team->name}.";
+        if ($tempPassword) {
+            return back()
+                ->with('success', "New user {$memberUser->name} added to {$team->name}.")
+                ->with('generated_credentials', [
+                    'title' => 'New Staff Login Credentials',
+                    'name' => $memberUser->name,
+                    'email' => $memberUser->email,
+                    'password' => $tempPassword,
+                ]);
+        }
 
-        return back()->with('success', $successMsg);
+        return back()->with('success', "Member {$memberUser->name} successfully added to {$team->name}.");
+    }
+
+    /**
+     * Reset or change a team member's password (organization owner only).
+     */
+    public function updatePassword(Request $request, User $user)
+    {
+        $currentUser = $request->user();
+        $team = $currentUser->currentTeam ?? Team::firstOrFail();
+
+        if (!$currentUser->ownsTeam($team)) {
+            abort(403, 'Only the organization owner can change member passwords.');
+        }
+
+        $isOwner = $team->owner && $team->owner->id === $user->id;
+        $isMember = $team->users()->where('users.id', $user->id)->exists();
+
+        if (!$isOwner && !$isMember) {
+            return back()->with('error', 'This user is not a member of this team.');
+        }
+
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:6', 'max:255'],
+        ]);
+
+        $plainPassword = $validated['password'];
+        $user->forceFill([
+            'password' => Hash::make($plainPassword),
+        ])->save();
+
+        return back()
+            ->with('success', "Password updated for {$user->name}.")
+            ->with('generated_credentials', [
+                'title' => 'Updated Staff Login Credentials',
+                'name' => $user->name,
+                'email' => $user->email,
+                'password' => $plainPassword,
+            ]);
     }
 
     /**
