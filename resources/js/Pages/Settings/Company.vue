@@ -80,6 +80,25 @@ const form = useForm({
     invoice_margin_bottom: props.settings.invoice_margin_bottom ?? 25,
     report_margin_top: props.settings.report_margin_top ?? 42,
     report_margin_bottom: props.settings.report_margin_bottom ?? 25,
+    require_purchase_approval: Boolean(props.settings.require_purchase_approval ?? true),
+    require_expense_approval: Boolean(props.settings.require_expense_approval ?? true),
+    edit_windows: {
+        sales: {
+            mode: props.settings.edit_windows?.sales?.mode || 'same_day',
+            days: props.settings.edit_windows?.sales?.days ?? 3,
+            until: props.settings.edit_windows?.sales?.until || '',
+        },
+        purchases: {
+            mode: props.settings.edit_windows?.purchases?.mode || 'same_day',
+            days: props.settings.edit_windows?.purchases?.days ?? 3,
+            until: props.settings.edit_windows?.purchases?.until || '',
+        },
+        expenses: {
+            mode: props.settings.edit_windows?.expenses?.mode || 'same_day',
+            days: props.settings.edit_windows?.expenses?.days ?? 3,
+            until: props.settings.edit_windows?.expenses?.until || '',
+        },
+    },
     _method: 'PUT',
 });
 
@@ -354,6 +373,89 @@ class="w-full text-sm px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl f
                                 type="text"
 class="w-full text-sm px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-emerald-500"
                             />
+                        </div>
+                    </div>
+
+                    <!-- Approval Controls -->
+                    <div class="mt-6 pt-5 border-t border-slate-100 space-y-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-900">Approval Controls</h3>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                            <label class="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-slate-50 cursor-pointer transition">
+                                <input
+                                    type="checkbox"
+                                    v-model="form.require_purchase_approval"
+                                    class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                />
+                                <div>
+                                    <div class="text-xs font-bold text-slate-800">Require Purchase Order Approval</div>
+                                    <div class="text-[11px] text-slate-500 mt-0.5">Staff POs stay pending until approved. Receiving and vendor payment are blocked while pending.</div>
+                                </div>
+                            </label>
+
+                            <label class="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-slate-50 cursor-pointer transition">
+                                <input
+                                    type="checkbox"
+                                    v-model="form.require_expense_approval"
+                                    class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                />
+                                <div>
+                                    <div class="text-xs font-bold text-slate-800">Require Expense Approval</div>
+                                    <div class="text-[11px] text-slate-500 mt-0.5">Staff expenses stay pending until approved. Account balances are only deducted upon approval.</div>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Edit Time Windows -->
+                    <div class="mt-6 pt-5 border-t border-slate-100 space-y-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-900">Edit Time Windows (Default for Staff)</h3>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+                            <div
+                                v-for="mod in [
+                                    { key: 'sales', label: 'Sales & POS' },
+                                    { key: 'purchases', label: 'Purchase Orders' },
+                                    { key: 'expenses', label: 'Expenses' },
+                                ]"
+                                :key="mod.key"
+                                class="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 space-y-2.5"
+                            >
+                                <div class="text-xs font-bold text-slate-800">{{ mod.label }}</div>
+                                <select
+                                    v-model="form.edit_windows[mod.key].mode"
+                                    class="w-full text-xs px-2.5 py-2 bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500"
+                                >
+                                    <option value="same_day">Same Day Only</option>
+                                    <option value="days">Select Days</option>
+                                    <option value="until_date">Select Specific Days</option>
+                                    <option value="unlimited">Unlimited</option>
+                                </select>
+
+                                <div v-if="form.edit_windows[mod.key].mode === 'days'">
+                                    <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Days Allowed</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        max="365"
+                                        v-model.number="form.edit_windows[mod.key].days"
+                                        class="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg"
+                                    />
+                                </div>
+
+                                <div v-if="form.edit_windows[mod.key].mode === 'until_date'">
+                                    <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Editable Until</label>
+                                    <input
+                                        type="date"
+                                        v-model="form.edit_windows[mod.key].until"
+                                        class="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg"
+                                    />
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>

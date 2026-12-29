@@ -122,6 +122,8 @@ Route::middleware([
     Route::get('/purchases/{order}/edit', [PurchaseOrderController::class, 'edit'])->name('purchases.edit');
     Route::put('/purchases/{order}', [PurchaseOrderController::class, 'update'])->name('purchases.update');
     Route::post('/purchases/{order}/mark-ordered', [PurchaseOrderController::class, 'markOrdered'])->name('purchases.mark-ordered');
+    Route::post('/purchases/{order}/approve', [PurchaseOrderController::class, 'approve'])->name('purchases.approve');
+    Route::post('/purchases/{order}/reject', [PurchaseOrderController::class, 'reject'])->name('purchases.reject');
     Route::post('/purchases/{order}/receive', [PurchaseOrderController::class, 'receive'])->name('purchases.receive');
     Route::post('/purchases/{order}/cancel', [PurchaseOrderController::class, 'cancel'])->name('purchases.cancel');
     Route::post('/purchases/{order}/close', [PurchaseOrderController::class, 'close'])->name('purchases.close');
@@ -135,6 +137,8 @@ Route::middleware([
     Route::get('/sales', [SalesOrderController::class, 'index'])->name('sales.index');
     Route::get('/sales/create', [SalesOrderController::class, 'create'])->name('sales.create');
     Route::post('/sales', [SalesOrderController::class, 'store'])->name('sales.store');
+    Route::get('/sales/{order}/edit', [SalesOrderController::class, 'edit'])->name('sales.edit');
+    Route::put('/sales/{order}', [SalesOrderController::class, 'update'])->name('sales.update');
     Route::post('/sales/{order}/confirm', [SalesOrderController::class, 'confirm'])->name('sales.confirm');
     Route::post('/sales/{order}/dispatch', [SalesOrderController::class, 'dispatchOrder'])->name('sales.dispatch');
     Route::post('/sales/{order}/complete', [SalesOrderController::class, 'complete'])->name('sales.complete');
@@ -257,6 +261,7 @@ Route::middleware([
     Route::post('/settings/team/members', [TeamMemberController::class, 'addMember'])->name('settings.team.members.add');
     Route::put('/settings/team/members/{user}', [TeamMemberController::class, 'updateRole'])->name('settings.team.members.update');
     Route::put('/settings/team/members/{user}/password', [TeamMemberController::class, 'updatePassword'])->name('settings.team.members.password');
+    Route::put('/settings/team/members/{user}/edit-windows', [TeamMemberController::class, 'updateEditWindows'])->name('settings.team.members.edit-windows');
     Route::delete('/settings/team/members/{user}', [TeamMemberController::class, 'removeMember'])->name('settings.team.members.remove');
     Route::get('/teams/{team}', [TeamMemberController::class, 'index'])->name('teams.show');
     Route::post('/settings/team/roles', [TeamMemberController::class, 'storeRole'])->name('settings.team.roles.store');
@@ -336,6 +341,9 @@ Route::middleware([
     // Daily Business Expenses & Outflows
     Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
     Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
+    Route::put('/expenses/{expense}', [ExpenseController::class, 'update'])->name('expenses.update');
+    Route::post('/expenses/{expense}/approve', [ExpenseController::class, 'approve'])->name('expenses.approve');
+    Route::post('/expenses/{expense}/reject', [ExpenseController::class, 'reject'])->name('expenses.reject');
     Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy'])->name('expenses.destroy');
     Route::post('/expense-categories', [ExpenseController::class, 'storeCategory'])->name('expense-categories.store');
     Route::delete('/expense-categories/{expenseCategory}', [ExpenseController::class, 'destroyCategory'])->name('expense-categories.destroy');

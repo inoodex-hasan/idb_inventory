@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\AuthorizesEditWindow;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -17,6 +18,7 @@ use Spatie\Permission\Models\Role;
 
 class TeamMemberController extends Controller
 {
+    use AuthorizesEditWindow;
     /**
      * Display the team members and roles management page.
      */
@@ -73,12 +75,21 @@ class TeamMemberController extends Controller
             ]);
         }
 
-        // 2. Add other team members
+        $pivotWindows = \Illuminate\Support\Facades\DB::table('team_user')
+            ->where('team_id', $activeTeam->id)
+            ->pluck('edit_windows', 'user_id');
+
+        // 2. Add other team members (skip owner so they are never listed twice)
         foreach ($activeTeam->users as $member) {
+            if ($activeTeam->owner && $member->id === $activeTeam->owner->id) {
+                continue;
+            }
             $roleKey = $member->membership->role ?? 'editor';
             $roleTitle = $roleKey === 'admin' ? 'Administrator' : 'Editor / Staff';
             $assignedWhId = $member->membership->warehouse_id;
             $assignedWh = $assignedWhId ? $warehouses->firstWhere('id', $assignedWhId) : null;
+            $rawWin = $pivotWindows->get($member->id);
+            $decodedWin = $rawWin ? (is_array($rawWin) ? $rawWin : json_decode((string) $rawWin, true)) : null;
 
             $members->push([
                 'id' => $member->id,
@@ -90,6 +101,7 @@ class TeamMemberController extends Controller
                 'warehouse_id' => $assignedWhId,
                 'warehouse_name' => $assignedWh?->name ?? 'All Branches (Default)',
                 'warehouse_type' => $assignedWh?->type ?? null,
+                'edit_windows' => is_array($decodedWin) ? $decodedWin : [],
                 'joined_at' => $member->membership->created_at ? $member->membership->created_at->format('M d, Y') : 'N/A',
             ]);
         }
@@ -157,6 +169,7 @@ class TeamMemberController extends Controller
             'allPermissions' => $allPermissions,
             'canManage' => $canManage,
             'currentUserId' => $user->id,
+            'defaultEditWindows' => $this->defaultEditWindowSettings(),
         ]);
     }
 
@@ -308,6 +321,66 @@ class TeamMemberController extends Controller
 
         $roleTitle = $validated['role'] === 'admin' ? 'Administrator' : 'Editor / Staff';
         return back()->with('success', "Updated role and branch assignment for {$user->name}.");
+    }
+
+    /**
+     * Update a team member's per-module edit window overrides (organization owner only).
+     */
+    public function updateEditWindows(Request $request, User $user)
+    {
+        $currentUser = $request->user();
+        $team = $currentUser->currentTeam ?? Team::firstOrFail();
+
+        if (!$currentUser->ownsTeam($team)) {
+            abort(403, 'Only the organization owner can configure edit time windows.');
+        }
+
+        if ($team->owner && $team->owner->id === $user->id) {
+            return back()->with('error', 'The organization owner always has unlimited edit access.');
+        }
+
+        if (!$team->users()->where('users.id', $user->id)->exists()) {
+            return back()->with('error', 'This user is not a member of this team.');
+        }
+
+        $validated = $request->validate([
+            'edit_windows' => 'nullable|array',
+            'edit_windows.sales' => 'nullable|array',
+            'edit_windows.sales.mode' => 'nullable|in:unlimited,same_day,days,until_date',
+            'edit_windows.sales.days' => 'nullable|integer|min:0|max:365',
+            'edit_windows.sales.until' => 'nullable|date',
+            'edit_windows.purchases' => 'nullable|array',
+            'edit_windows.purchases.mode' => 'nullable|in:unlimited,same_day,days,until_date',
+            'edit_windows.purchases.days' => 'nullable|integer|min:0|max:365',
+            'edit_windows.purchases.until' => 'nullable|date',
+            'edit_windows.expenses' => 'nullable|array',
+            'edit_windows.expenses.mode' => 'nullable|in:unlimited,same_day,days,until_date',
+            'edit_windows.expenses.days' => 'nullable|integer|min:0|max:365',
+            'edit_windows.expenses.until' => 'nullable|date',
+        ]);
+
+        $clean = [];
+        foreach (['sales', 'purchases', 'expenses'] as $mod) {
+            $cfg = $validated['edit_windows'][$mod] ?? null;
+            if (is_array($cfg) && !empty($cfg['mode'])) {
+                $mode = $this->normalizeEditWindowMode($cfg['mode']);
+                $clean[$mod] = [
+                    'mode' => $mode,
+                    'days' => $mode === 'days' ? max(0, (int) ($cfg['days'] ?? 3)) : null,
+                    'until' => $mode === 'until_date' && !empty($cfg['until']) ? (string) $cfg['until'] : null,
+                ];
+            }
+        }
+
+        \Illuminate\Support\Facades\DB::table('team_user')
+            ->where('team_id', $team->id)
+            ->where('user_id', $user->id)
+            ->update([
+                'edit_windows' => empty($clean) ? null : json_encode($clean),
+                'updated_at' => now(),
+            ]);
+
+        return back()->with('success', "Updated edit time windows for {$user->name}.");
     }
 
     /**

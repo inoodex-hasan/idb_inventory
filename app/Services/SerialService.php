@@ -183,6 +183,7 @@ class SerialService
         DB::transaction(function () use ($order) {
             ProductSerial::where('team_id', $order->team_id)
                 ->where('sales_order_id', $order->id)
+                ->where('status', 'sold')
                 ->update([
                     'status' => 'in_stock',
                     'sales_order_id' => null,

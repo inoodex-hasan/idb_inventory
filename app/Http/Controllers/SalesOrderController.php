@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\InvalidStockOperationException;
+use App\Http\Controllers\Concerns\AuthorizesEditWindow;
 use App\Models\Customer;
 use App\Models\FinancialAccount;
 use App\Models\OrderChargeField;
@@ -22,6 +23,7 @@ use Inertia\Inertia;
 
 class SalesOrderController extends Controller
 {
+    use AuthorizesEditWindow;
     /**
      * Resolve the active team ID for the current session/user.
      */
@@ -63,6 +65,10 @@ class SalesOrderController extends Controller
             ->when($request->filled('customer_id'), fn ($q) => $q->where('customer_id', $customerId));
 
         $orders = $query->latest('id')->paginate(15)->withQueryString();
+        $orders->getCollection()->transform(function (SalesOrder $order) {
+            $order->setAttribute('can_edit', $this->canEditRecord($order, 'sales'));
+            return $order;
+        });
 
         $metrics = \Illuminate\Support\Facades\Cache::remember("sales_metrics_{$teamId}", 30, function () use ($teamId) {
             $row = \Illuminate\Support\Facades\DB::table('sales_orders')
@@ -88,6 +94,7 @@ class SalesOrderController extends Controller
             'warehouses' => fn () => Warehouse::where('team_id', $teamId)->where('is_active', true)->orderBy('name')->get(),
             'financialAccounts' => fn () => app(FinancialAccountService::class)->getActiveAccountsForTeam($teamId),
             'metrics' => $metrics,
+            'editWindow' => $this->resolveEditWindowRule('sales'),
             'filters' => [
                 'search' => $search,
                 'status' => $status,
@@ -340,6 +347,144 @@ class SalesOrderController extends Controller
         $service->completeOrder($order);
 
         return redirect()->back()->with('success', "Order {$order->order_number} marked as fulfilled.");
+    }
+
+    public function edit(SalesOrder $order)
+    {
+        $teamId = $this->resolveTeamId();
+        abort_if($order->team_id !== $teamId, 403);
+
+        if (!$this->canEditRecord($order, 'sales')) {
+            return redirect()->route('sales.index')
+                ->with('error', $this->editWindowErrorMessage('sales'));
+        }
+
+        if ($order->status === 'cancelled') {
+            return redirect()->route('sales.index')
+                ->with('error', "Sales Order {$order->order_number} is cancelled and cannot be edited.");
+        }
+
+        $order->load(['customer', 'warehouse', 'items.product']);
+
+        $customers = Customer::where('team_id', $teamId)->where('is_active', true)->orderBy('name')->get();
+        $warehouses = Warehouse::where('team_id', $teamId)->where('is_active', true)->orderBy('name')->get();
+        $products = Product::where('team_id', $teamId)->where('is_active', true)->orderBy('name')->get([
+            'id', 'name', 'sku', 'unit', 'unit_price', 'warranty_days',
+        ]);
+
+        return Inertia::render('Sales/Edit', [
+            'order' => $order,
+            'customers' => $customers,
+            'warehouses' => $warehouses,
+            'products' => $products,
+            'editWindow' => $this->resolveEditWindowRule('sales'),
+        ]);
+    }
+
+    public function update(Request $request, SalesOrder $order)
+    {
+        $teamId = $this->resolveTeamId();
+        abort_if($order->team_id !== $teamId, 403);
+
+        if (!$this->canEditRecord($order, 'sales')) {
+            return redirect()->route('sales.index')
+                ->with('error', $this->editWindowErrorMessage('sales'));
+        }
+
+        if ($order->status === 'cancelled') {
+            return redirect()->route('sales.index')
+                ->with('error', "Sales Order {$order->order_number} is cancelled and cannot be edited.");
+        }
+
+        $validated = $request->validate([
+            'customer_id' => ['nullable', Rule::exists('customers', 'id')->where('team_id', $teamId)],
+            'order_date' => 'required|date',
+            'notes' => 'nullable|string|max:1000',
+            'discount_amount' => 'nullable|numeric|min:0',
+            'tax_amount' => 'nullable|numeric|min:0',
+            'shipping_cost' => 'nullable|numeric|min:0',
+            'items' => 'required|array|min:1',
+            'items.*.id' => 'nullable|integer',
+            'items.*.product_id' => ['required', Rule::exists('products', 'id')->where('team_id', $teamId)],
+            'items.*.quantity' => 'required|numeric|min:0.01',
+            'items.*.unit_price' => 'required|numeric|min:0',
+            'items.*.warranty_days' => 'nullable|integer|min:0',
+        ]);
+
+        $order->load('items');
+        $isFulfilled = in_array($order->status, ['dispatched', 'completed'], true);
+
+        if ($isFulfilled) {
+            $oldById = $order->items->keyBy('id');
+            foreach ($validated['items'] as $it) {
+                $existing = !empty($it['id']) ? $oldById->get((int) $it['id']) : null;
+                if (!$existing || (float) $existing->quantity !== (float) $it['quantity'] || (int) $existing->product_id !== (int) $it['product_id']) {
+                    return back()->with('error', 'Cannot change products or quantities on an already dispatched/completed sale. You can still update prices, discount, customer, and notes.');
+                }
+            }
+            if (count($validated['items']) !== $order->items->count()) {
+                return back()->with('error', 'Cannot add or remove line items on an already dispatched/completed sale.');
+            }
+        }
+
+        $subtotal = 0;
+        foreach ($validated['items'] as $it) {
+            $subtotal += ((float) $it['quantity'] * (float) $it['unit_price']);
+        }
+        $discount = (float) ($validated['discount_amount'] ?? 0);
+        $tax = (float) ($validated['tax_amount'] ?? 0);
+        $shipping = (float) ($validated['shipping_cost'] ?? 0);
+        $totalAmount = max(0, $subtotal - $discount + $tax + $shipping);
+
+        if ($totalAmount < (float) $order->paid_amount) {
+            return back()->with('error', 'New total amount cannot be less than the already paid amount (' . number_format((float) $order->paid_amount, 2) . ').');
+        }
+
+        DB::transaction(function () use ($order, $validated, $subtotal, $discount, $tax, $shipping, $totalAmount, $isFulfilled) {
+            if ($isFulfilled) {
+                foreach ($validated['items'] as $it) {
+                    $lineTotal = (float) $it['quantity'] * (float) $it['unit_price'];
+                    $order->items()->where('id', (int) $it['id'])->update([
+                        'unit_price' => (float) $it['unit_price'],
+                        'subtotal' => $lineTotal,
+                        'warranty_days' => (int) ($it['warranty_days'] ?? 0),
+                    ]);
+                }
+            } else {
+                $order->items()->delete();
+                foreach ($validated['items'] as $it) {
+                    $lineTotal = (float) $it['quantity'] * (float) $it['unit_price'];
+                    $order->items()->create([
+                        'team_id' => $order->team_id,
+                        'product_id' => (int) $it['product_id'],
+                        'quantity' => (float) $it['quantity'],
+                        'unit_price' => (float) $it['unit_price'],
+                        'subtotal' => $lineTotal,
+                        'warranty_days' => (int) ($it['warranty_days'] ?? 0),
+                    ]);
+                }
+            }
+
+            $dueAmount = max(0, $totalAmount - (float) $order->paid_amount);
+            $paymentStatus = $dueAmount <= 0 ? 'paid' : ((float) $order->paid_amount > 0 ? 'partially_paid' : 'unpaid');
+
+            $order->update([
+                'customer_id' => $validated['customer_id'] ?? $order->customer_id,
+                'order_date' => $validated['order_date'],
+                'notes' => $validated['notes'] ?? null,
+                'subtotal' => $subtotal,
+                'discount_amount' => $discount,
+                'tax_amount' => $tax,
+                'shipping_cost' => $shipping,
+                'total_amount' => $totalAmount,
+                'due_amount' => $dueAmount,
+                'payment_status' => $paymentStatus,
+            ]);
+        });
+
+        \Illuminate\Support\Facades\Cache::forget("sales_metrics_{$teamId}");
+
+        return redirect()->route('sales.index')->with('success', "Sales Order {$order->order_number} updated.");
     }
 
     public function cancel(SalesOrder $order, SalesOrderService $service)

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\AuthorizesApprovals;
+use App\Http\Controllers\Concerns\AuthorizesEditWindow;
 use App\Models\FinancialAccount;
 use App\Models\OrderChargeField;
 use App\Models\Product;
@@ -18,16 +20,20 @@ use Inertia\Inertia;
 
 class PurchaseOrderController extends Controller
 {
+    use AuthorizesApprovals;
+    use AuthorizesEditWindow;
+
     public function index(Request $request)
     {
         $teamId = Auth::user()->current_team_id;
 
         $search = $request->input('search');
         $status = $request->input('status');
+        $approvalStatus = $request->input('approval_status');
         $supplierId = $request->input('supplier_id');
 
         $query = PurchaseOrder::where('team_id', $teamId)
-            ->with(['supplier', 'warehouse', 'items.product'])
+            ->with(['supplier', 'warehouse', 'items.product', 'approver:id,name'])
             ->when($request->filled('search'), function ($q) use ($search) {
                 $q->where(function ($sub) use ($search) {
                     $sub->where('order_number', 'like', "%{$search}%")
@@ -36,9 +42,14 @@ class PurchaseOrderController extends Controller
                 });
             })
             ->when($request->filled('status'), fn ($q) => $q->where('status', $status))
+            ->when($request->filled('approval_status'), fn ($q) => $q->where('approval_status', $approvalStatus))
             ->when($request->filled('supplier_id'), fn ($q) => $q->where('supplier_id', $supplierId));
 
         $orders = $query->latest('id')->paginate(15)->withQueryString();
+        $orders->getCollection()->transform(function (PurchaseOrder $order) {
+            $order->setAttribute('can_edit', $this->canEditRecord($order, 'purchases'));
+            return $order;
+        });
 
         $suppliers = Supplier::where('team_id', $teamId)->where('is_active', true)->orderBy('name')->get();
         $warehouses = Warehouse::where('team_id', $teamId)->where('is_active', true)->orderBy('name')->get();
@@ -47,7 +58,8 @@ class PurchaseOrderController extends Controller
         $metrics = [
             'total_inbound' => PurchaseOrder::where('team_id', $teamId)->count(),
             'pending_orders' => PurchaseOrder::where('team_id', $teamId)->whereIn('status', ['draft', 'ordered', 'partially_received'])->count(),
-            'total_payables' => (float) PurchaseOrder::where('team_id', $teamId)->sum('due_amount'),
+            'pending_approvals' => PurchaseOrder::where('team_id', $teamId)->where('approval_status', 'pending')->count(),
+            'total_payables' => (float) PurchaseOrder::where('team_id', $teamId)->where('approval_status', 'approved')->sum('due_amount'),
         ];
 
         $financialAccounts = app(FinancialAccountService::class)->getActiveAccountsForTeam($teamId);
@@ -58,9 +70,13 @@ class PurchaseOrderController extends Controller
             'warehouses' => $warehouses,
             'financialAccounts' => $financialAccounts,
             'metrics' => $metrics,
+            'canApprovePurchases' => $this->canApprovePurchases(),
+            'approvalRequired' => $this->purchaseApprovalRequired(),
+            'editWindow' => $this->resolveEditWindowRule('purchases'),
             'filters' => [
                 'search' => $search,
                 'status' => $status,
+                'approval_status' => $approvalStatus,
                 'supplier_id' => $supplierId,
             ],
         ]);
@@ -164,6 +180,8 @@ class PurchaseOrderController extends Controller
             'items.min' => 'You must add at least one line item to the purchase order.',
         ]);
 
+        $autoApprove = !$this->purchaseApprovalRequired() || $this->canApprovePurchases();
+
         $orderData = [
             'warehouse_id' => $validated['warehouse_id'],
             'order_date' => $validated['order_date'],
@@ -173,9 +191,9 @@ class PurchaseOrderController extends Controller
             'shipping_cost' => (float) ($validated['shipping_cost'] ?? 0.00),
             'additional_charges' => $validated['additional_charges'] ?? null,
             'additional_charges_total' => (float) ($validated['additional_charges_total'] ?? 0.00),
-            'paid_amount' => $validated['paid_amount'] ?? 0.00,
+            'paid_amount' => $autoApprove ? ($validated['paid_amount'] ?? 0.00) : 0.00,
             'notes' => $validated['notes'] ?? null,
-            'status' => 'ordered',
+            'status' => $autoApprove ? 'ordered' : 'draft',
         ];
 
         if ($validated['vendor_mode'] === 'new') {
@@ -202,10 +220,17 @@ class PurchaseOrderController extends Controller
             ];
         }, $validated['items']);
 
-        $order = DB::transaction(function () use ($service, $orderData, $itemsData, $validated, $teamId) {
+        $order = DB::transaction(function () use ($service, $orderData, $itemsData, $validated, $teamId, $autoApprove) {
             $order = $service->createOrder($orderData, $itemsData);
 
-            if ((float) $order->paid_amount > 0 && !empty($validated['financial_account_id'])) {
+            $order->update([
+                'approval_status' => $autoApprove ? 'approved' : 'pending',
+                'approved_by' => $autoApprove ? Auth::id() : null,
+                'approved_at' => $autoApprove ? now() : null,
+                'rejection_reason' => null,
+            ]);
+
+            if ($autoApprove && (float) $order->paid_amount > 0 && !empty($validated['financial_account_id'])) {
                 $account = FinancialAccount::where('team_id', $teamId)->findOrFail($validated['financial_account_id']);
                 $account->withdraw((float) $order->paid_amount, [
                     'reference_type' => PurchaseOrder::class,
@@ -218,13 +243,22 @@ class PurchaseOrderController extends Controller
             return $order;
         });
 
-        return redirect()->route('purchases.index')->with('success', "Purchase Order {$order->po_number} placed successfully.");
+        $msg = $autoApprove
+            ? "Purchase Order {$order->po_number} placed successfully."
+            : "Purchase Order {$order->po_number} submitted for approval.";
+
+        return redirect()->route('purchases.index')->with('success', $msg);
     }
 
     public function edit(PurchaseOrder $order)
     {
         $teamId = Auth::user()->current_team_id;
         abort_if($order->team_id !== $teamId, 403);
+
+        if (!$this->canEditRecord($order, 'purchases')) {
+            return redirect()->route('purchases.index')
+                ->with('error', $this->editWindowErrorMessage('purchases'));
+        }
 
         if (in_array($order->status, ['received', 'cancelled'])) {
             return redirect()->route('purchases.index')
@@ -256,6 +290,11 @@ class PurchaseOrderController extends Controller
     {
         $teamId = Auth::user()->current_team_id;
         abort_if($order->team_id !== $teamId, 403);
+
+        if (!$this->canEditRecord($order, 'purchases')) {
+            return redirect()->route('purchases.index')
+                ->with('error', $this->editWindowErrorMessage('purchases'));
+        }
 
         if (in_array($order->status, ['received', 'cancelled'])) {
             return redirect()->route('purchases.index')
@@ -314,6 +353,13 @@ class PurchaseOrderController extends Controller
 
         $service->updateOrder($order, $orderData, $itemsData);
 
+        if ($order->approval_status === 'rejected') {
+            $order->update([
+                'approval_status' => 'pending',
+                'rejection_reason' => null,
+            ]);
+        }
+
         return redirect()->route('purchases.index')->with('success', "Purchase Order {$order->po_number} updated successfully.");
     }
 
@@ -321,6 +367,10 @@ class PurchaseOrderController extends Controller
     {
         $teamId = Auth::user()->current_team_id;
         abort_if($order->team_id !== $teamId, 403);
+
+        if (!$order->isApproved()) {
+            return redirect()->back()->with('error', "Purchase Order {$order->po_number} must be approved before recording payment.");
+        }
 
         if (!$request->filled('financial_account_id')) {
             $defaultAccount = FinancialAccount::where('team_id', $teamId)->where('is_active', true)->first();
@@ -374,15 +424,69 @@ class PurchaseOrderController extends Controller
         $teamId = Auth::user()->current_team_id;
         abort_if($order->team_id !== $teamId, 403);
 
+        if (!$order->isApproved()) {
+            return redirect()->back()->with('error', "Purchase Order {$order->po_number} must be approved before marking as ordered.");
+        }
+
         $service->markAsOrdered($order);
 
         return redirect()->back()->with('success', "Purchase Order {$order->po_number} marked as ordered.");
+    }
+
+    public function approve(PurchaseOrder $order, PurchaseOrderService $service)
+    {
+        $teamId = Auth::user()->current_team_id;
+        abort_if($order->team_id !== $teamId, 403);
+        abort_unless($this->canApprovePurchases(), 403, 'You do not have permission to approve purchase orders.');
+
+        if ($order->isApproved()) {
+            return redirect()->back()->with('success', "Purchase Order {$order->po_number} is already approved.");
+        }
+
+        DB::transaction(function () use ($order, $service) {
+            $order->update([
+                'approval_status' => 'approved',
+                'approved_by' => Auth::id(),
+                'approved_at' => now(),
+                'rejection_reason' => null,
+            ]);
+
+            if ($order->status === 'draft') {
+                $service->markAsOrdered($order);
+            }
+        });
+
+        return redirect()->back()->with('success', "Purchase Order {$order->po_number} approved.");
+    }
+
+    public function reject(Request $request, PurchaseOrder $order)
+    {
+        $teamId = Auth::user()->current_team_id;
+        abort_if($order->team_id !== $teamId, 403);
+        abort_unless($this->canApprovePurchases(), 403, 'You do not have permission to reject purchase orders.');
+
+        $validated = $request->validate([
+            'rejection_reason' => 'required|string|max:500',
+        ]);
+
+        $order->update([
+            'approval_status' => 'rejected',
+            'approved_by' => Auth::id(),
+            'approved_at' => now(),
+            'rejection_reason' => trim($validated['rejection_reason']),
+        ]);
+
+        return redirect()->back()->with('success', "Purchase Order {$order->po_number} rejected.");
     }
 
     public function receive(Request $request, PurchaseOrder $order, PurchaseOrderService $service)
     {
         $teamId = Auth::user()->current_team_id;
         abort_if($order->team_id !== $teamId, 403);
+
+        if (!$order->isApproved()) {
+            return redirect()->back()->with('error', "Purchase Order {$order->po_number} must be approved before receiving stock.");
+        }
 
         $validItemIds = $order->items()->pluck('id')->toArray();
 
@@ -424,6 +528,10 @@ class PurchaseOrderController extends Controller
     {
         $teamId = Auth::user()->current_team_id;
         abort_if($order->team_id !== $teamId, 403);
+
+        if (!$order->isApproved()) {
+            return redirect()->back()->with('error', "Purchase Order {$order->po_number} must be approved before closing.");
+        }
 
         $validated = $request->validate([
             'refund_mode' => 'nullable|in:account,credit',

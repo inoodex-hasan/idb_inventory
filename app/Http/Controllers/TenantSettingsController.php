@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\AuthorizesEditWindow;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\SalesOrder;
@@ -16,6 +17,7 @@ use Mccarlosen\LaravelMpdf\Facades\LaravelMpdf as PDF;
 
 class TenantSettingsController extends Controller
 {
+    use AuthorizesEditWindow;
     public function index(Request $request)
     {
         $team = Auth::user()->currentTeam;
@@ -61,6 +63,9 @@ class TenantSettingsController extends Controller
                 'invoice_margin_bottom' => (int) ($team->invoice_margin_bottom ?? 25),
                 'report_margin_top' => (int) ($team->report_margin_top ?? 42),
                 'report_margin_bottom' => (int) ($team->report_margin_bottom ?? 25),
+                'require_purchase_approval' => \App\Models\SiteSetting::get('require_purchase_approval', '1') === '1',
+                'require_expense_approval' => \App\Models\SiteSetting::get('require_expense_approval', '1') === '1',
+                'edit_windows' => $this->defaultEditWindowSettings(),
             ],
             'availableTemplates' => \App\Models\InvoiceTemplate::active()->get(),
         ]);
@@ -113,6 +118,18 @@ class TenantSettingsController extends Controller
             'invoice_margin_bottom' => 'nullable|integer|min:0|max:150',
             'report_margin_top' => 'nullable|integer|min:0|max:150',
             'report_margin_bottom' => 'nullable|integer|min:0|max:150',
+            'require_purchase_approval' => 'nullable|boolean',
+            'require_expense_approval' => 'nullable|boolean',
+            'edit_windows' => 'nullable|array',
+            'edit_windows.sales.mode' => 'nullable|in:unlimited,same_day,days,until_date',
+            'edit_windows.sales.days' => 'nullable|integer|min:0|max:365',
+            'edit_windows.sales.until' => 'nullable|date',
+            'edit_windows.purchases.mode' => 'nullable|in:unlimited,same_day,days,until_date',
+            'edit_windows.purchases.days' => 'nullable|integer|min:0|max:365',
+            'edit_windows.purchases.until' => 'nullable|date',
+            'edit_windows.expenses.mode' => 'nullable|in:unlimited,same_day,days,until_date',
+            'edit_windows.expenses.days' => 'nullable|integer|min:0|max:365',
+            'edit_windows.expenses.until' => 'nullable|date',
         ]);
 
         $validated['hide_header_on_pad'] = $request->boolean('hide_header_on_pad');
@@ -153,7 +170,23 @@ class TenantSettingsController extends Controller
                 unset($validated[$smsKey]);
             }
         }
-        unset($validated['maintenance_mode'], $validated['logo'], $validated['favicon']);
+        if ($request->has('require_purchase_approval')) {
+            \App\Models\SiteSetting::set('require_purchase_approval', $request->boolean('require_purchase_approval') ? '1' : '0');
+        }
+        if ($request->has('require_expense_approval')) {
+            \App\Models\SiteSetting::set('require_expense_approval', $request->boolean('require_expense_approval') ? '1' : '0');
+        }
+        if ($request->has('edit_windows') && is_array($request->input('edit_windows'))) {
+            foreach (['sales', 'purchases', 'expenses'] as $mod) {
+                $cfg = $request->input("edit_windows.{$mod}");
+                if (is_array($cfg) && !empty($cfg['mode'])) {
+                    \App\Models\SiteSetting::set("edit_window_{$mod}_mode", $this->normalizeEditWindowMode($cfg['mode']));
+                    \App\Models\SiteSetting::set("edit_window_{$mod}_days", (string) max(0, (int) ($cfg['days'] ?? 3)));
+                    \App\Models\SiteSetting::set("edit_window_{$mod}_until", (string) ($cfg['until'] ?? ''));
+                }
+            }
+        }
+        unset($validated['maintenance_mode'], $validated['logo'], $validated['favicon'], $validated['require_purchase_approval'], $validated['require_expense_approval'], $validated['edit_windows']);
         \Illuminate\Support\Facades\Cache::forget('site_settings_shared_payload');
 
         // Handle Invoice Background Upload

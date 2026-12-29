@@ -21,6 +21,7 @@ const props = defineProps({
     financialAccounts: Array,
     metrics: Object,
     filters: Object,
+    editWindow: Object,
 });
 
 const defaultAccount = (props.financialAccounts || []).find(a => a.is_default) || props.financialAccounts?.[0];
@@ -350,6 +351,28 @@ function submitPayment() {
                                 <td class="py-3.5 px-4 text-right whitespace-nowrap">
                                     <ActionDropdown>
                                         <div class="p-1 space-y-0.5">
+                                            <!-- Edit Sale -->
+                                            <Link
+                                                v-if="order.status !== 'cancelled' && order.can_edit !== false"
+                                                :href="route('sales.edit', order.id)"
+                                                class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-600 rounded-lg transition text-left"
+                                            >
+                                                <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                                </svg>
+                                                <span>Edit Sale</span>
+                                            </Link>
+                                            <div
+                                                v-else-if="order.status !== 'cancelled' && order.can_edit === false"
+                                                class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-300 cursor-not-allowed text-left"
+                                                :title="`Edit locked (${editWindow?.label || 'expired'})`"
+                                            >
+                                                <svg class="w-4 h-4 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                                </svg>
+                                                <span>Edit Locked</span>
+                                            </div>
+
                                             <!-- Print Invoice -->
                                             <a
                                                 :href="route('sales.invoice', order.id)"

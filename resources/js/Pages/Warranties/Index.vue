@@ -45,7 +45,7 @@ const groupedProducts = computed(() => {
         if (s.status === 'in_stock') g.inStockCount++;
         else if (s.status === 'sold') {
             g.soldCount++;
-            if (s.warranty_expires_at && daysRemaining(s.warranty_expires_at) > 0) {
+            if (s.warranty_expires_at && !isWarrantyExpired(s.warranty_expires_at)) {
                 g.activeWarrantyCount++;
             }
         } else if (s.status === 'defective') g.defectiveCount++;
@@ -81,6 +81,15 @@ watch(
 const isDefectiveModalOpen = ref(false);
 const selectedSerial = ref(null);
 
+function isWarrantyExpired(expiryDate) {
+    if (!expiryDate) return false;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const exp = new Date(expiryDate);
+    exp.setHours(0, 0, 0, 0);
+    return today > exp;
+}
+
 const isClaimModalOpen = ref(false);
 const availableReplacements = ref([]);
 const isLoadingReplacements = ref(false);
@@ -89,6 +98,7 @@ const claimForm = useForm({
     reason: '',
     replacement_serial_id: '',
     technician_name: '',
+    allow_expired: false,
 });
 
 const defectiveForm = useForm({
@@ -137,7 +147,10 @@ async function openClaimModal(serial) {
     if (serial.product_id) {
         isLoadingReplacements.value = true;
         try {
-            const res = await axios.get(route('warranties.available-replacements', serial.product_id));
+            const params = serial.product_variant_id !== undefined
+                ? { variant_id: serial.product_variant_id ?? 'null' }
+                : {};
+            const res = await axios.get(route('warranties.available-replacements', serial.product_id), { params });
             availableReplacements.value = res.data?.serials || [];
         } catch (e) {
             availableReplacements.value = [];
@@ -314,8 +327,11 @@ function submitClaim() {
                                     :key="s.id"
                                     class="bg-white hover:bg-slate-50/70 transition"
                                 >
-                                    <td class="py-3 pl-10 pr-4 font-mono font-bold text-slate-900 whitespace-nowrap border-l-2 border-indigo-300">
-                                        {{ s.serial_number }}
+                                    <td class="py-3 pl-10 pr-4 whitespace-nowrap border-l-2 border-indigo-300">
+                                        <div class="font-mono font-bold text-slate-900">{{ s.serial_number }}</div>
+                                        <div v-if="s.notes" :title="s.notes" class="text-[10px] text-slate-400 font-normal max-w-[200px] truncate mt-0.5">
+                                            {{ s.notes }}
+                                        </div>
                                     </td>
                                     <td class="py-3 px-4 whitespace-nowrap">
                                         <span class="text-xs text-slate-500">SN #{{ s.id }}</span>
@@ -336,10 +352,10 @@ function submitClaim() {
                                             <div class="font-semibold text-xs text-slate-800">{{ formatDate(s.warranty_expires_at) }}</div>
                                             <div 
                                                 class="text-[11px] font-medium"
-                                                :class="daysRemaining(s.warranty_expires_at) > 0 ? 'text-emerald-600' : 'text-rose-600'"
+                                                :class="!isWarrantyExpired(s.warranty_expires_at) ? 'text-emerald-600' : 'text-rose-600'"
                                             >
-                                                {{ daysRemaining(s.warranty_expires_at) > 0 
-                                                    ? `Active (${daysRemaining(s.warranty_expires_at)}d left)` 
+                                                {{ !isWarrantyExpired(s.warranty_expires_at)
+                                                    ? (daysRemaining(s.warranty_expires_at) > 0 ? `Active (${daysRemaining(s.warranty_expires_at)}d left)` : 'Active (Expires today)')
                                                     : `Expired (${formatRelative(s.warranty_expires_at)})` 
                                                 }}
                                             </div>
@@ -476,6 +492,18 @@ class="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl f
                 </p>
 
                 <form @submit.prevent="submitClaim" class="space-y-4">
+                    <div
+                        v-if="selectedSerial?.warranty_expires_at && isWarrantyExpired(selectedSerial.warranty_expires_at)"
+                        class="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2"
+                    >
+                        <div class="text-xs font-bold text-amber-800">
+                            Warranty expired on {{ formatDate(selectedSerial.warranty_expires_at) }}
+                        </div>
+                        <label class="flex items-center gap-2 text-xs text-amber-900 cursor-pointer">
+                            <input type="checkbox" v-model="claimForm.allow_expired" class="rounded border-amber-300 text-amber-600 focus:ring-amber-500" />
+                            <span>Override expired warranty and proceed anyway</span>
+                        </label>
+                    </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-600 uppercase mb-2">Resolution Type *</label>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">

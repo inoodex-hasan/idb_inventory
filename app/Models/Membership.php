@@ -13,6 +13,10 @@ class Membership extends JetstreamMembership
      */
     public $incrementing = true;
 
+    protected $casts = [
+        'edit_windows' => 'array',
+    ];
+
     /**
      * Get the assigned branch / warehouse for this membership.
      */

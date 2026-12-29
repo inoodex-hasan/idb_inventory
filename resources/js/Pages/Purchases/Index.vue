@@ -25,6 +25,9 @@ const props = defineProps({
     financialAccounts: Array,
     metrics: Object,
     filters: Object,
+    canApprovePurchases: Boolean,
+    approvalRequired: Boolean,
+    editWindow: Object,
 });
 
 const defaultAccount = (props.financialAccounts || []).find(a => a.is_default) || props.financialAccounts?.[0];
@@ -42,6 +45,7 @@ const accountOptions = computed(() => {
 
 const search = ref(props.filters?.search || '');
 const status = ref(props.filters?.status || '');
+const approvalStatus = ref(props.filters?.approval_status || '');
 const supplierId = ref(props.filters?.supplier_id || '');
 
 // Details Modal State
@@ -153,6 +157,7 @@ function applyFilters() {
     const params = {};
     if (search.value) params.search = search.value;
     if (status.value) params.status = status.value;
+    if (approvalStatus.value) params.approval_status = approvalStatus.value;
     if (supplierId.value) params.supplier_id = supplierId.value;
     router.get(route('purchases.index'), params, {
         preserveState: true,
@@ -164,8 +169,52 @@ function applyFilters() {
 function resetFilters() {
     search.value = '';
     status.value = '';
+    approvalStatus.value = '';
     supplierId.value = '';
     router.get(route('purchases.index'), {}, { preserveState: false, replace: true });
+}
+
+function filterPendingApproval() {
+    approvalStatus.value = approvalStatus.value === 'pending' ? '' : 'pending';
+    applyFilters();
+}
+
+// Reject PO Modal State
+const isRejectModalOpen = ref(false);
+const rejectingPo = ref(null);
+const rejectForm = useForm({
+    rejection_reason: '',
+});
+
+function openRejectModal(order) {
+    rejectingPo.value = order;
+    rejectForm.rejection_reason = '';
+    rejectForm.clearErrors();
+    isRejectModalOpen.value = true;
+}
+
+function submitReject() {
+    if (!rejectingPo.value) return;
+    rejectForm.post(route('purchases.reject', rejectingPo.value.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            isRejectModalOpen.value = false;
+            rejectingPo.value = null;
+            rejectForm.reset();
+        },
+    });
+}
+
+function approveOrder(order) {
+    poActionModal.value = {
+        order,
+        title: 'Approve Purchase Order',
+        variant: 'info',
+        icon: 'info',
+        message: 'Approve this Purchase Order? Once approved, it can be ordered, received into stock, and paid.',
+        confirmText: 'Approve PO',
+        routeName: 'purchases.approve',
+    };
 }
 
 const poActionModal = ref(null);
@@ -378,6 +427,29 @@ function submitReceive() {
                     </select>
 
                     <select 
+                        v-model="approvalStatus" 
+                        @change="applyFilters"
+                        class="pl-2.5 pr-8 py-2 rounded-xl border border-slate-200 text-xs text-slate-700 focus:border-indigo-500 min-w-[125px]"
+                    >
+                        <option value="">All Approvals</option>
+                        <option value="pending">Pending Approval</option>
+                        <option value="approved">Approved</option>
+                        <option value="rejected">Rejected</option>
+                    </select>
+
+                    <button
+                        v-if="(metrics?.pending_approvals || 0) > 0"
+                        type="button"
+                        @click="filterPendingApproval"
+                        class="px-2.5 py-2 rounded-xl text-xs font-bold border transition whitespace-nowrap"
+                        :class="approvalStatus === 'pending'
+                            ? 'bg-amber-500 text-white border-amber-500'
+                            : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'"
+                    >
+                        Pending Approval ({{ metrics.pending_approvals }})
+                    </button>
+
+                    <select 
                         v-model="supplierId" 
                         @change="applyFilters"
                         class="pl-2.5 pr-8 py-2 rounded-xl border border-slate-200 text-xs text-slate-700 focus:border-indigo-500 min-w-[110px]"
@@ -387,7 +459,7 @@ function submitReceive() {
                     </select>
 
                     <button 
-                        v-if="search || status || supplierId" 
+                        v-if="search || status || approvalStatus || supplierId" 
                         @click="resetFilters" 
                         class="px-2 py-2 text-xs text-indigo-600 hover:text-indigo-800 font-semibold transition"
                     >
@@ -456,7 +528,22 @@ function submitReceive() {
                                 </td>
 
                                 <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                                    <StatusBadge :status="order.status" />
+                                    <div class="flex flex-col items-center gap-1">
+                                        <StatusBadge :status="order.status" />
+                                        <span
+                                            v-if="order.approval_status === 'pending'"
+                                            class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200"
+                                        >
+                                            Pending Approval
+                                        </span>
+                                        <span
+                                            v-else-if="order.approval_status === 'rejected'"
+                                            :title="order.rejection_reason || 'Rejected'"
+                                            class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 cursor-help"
+                                        >
+                                            Rejected
+                                        </span>
+                                    </div>
                                 </td>
 
                                 <td class="py-3.5 px-4 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
@@ -491,7 +578,7 @@ function submitReceive() {
 
                                             <!-- Edit Order -->
                                             <Link
-                                                v-if="['draft', 'ordered'].includes(order.status)"
+                                                v-if="['draft', 'ordered'].includes(order.status) && order.can_edit !== false"
                                                 :href="route('purchases.edit', order.id)"
                                                 class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-600 rounded-lg transition text-left"
                                             >
@@ -500,10 +587,45 @@ function submitReceive() {
                                                 </svg>
                                                 <span>Edit Order</span>
                                             </Link>
+                                            <div
+                                                v-else-if="['draft', 'ordered'].includes(order.status) && order.can_edit === false"
+                                                class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-300 cursor-not-allowed text-left"
+                                                :title="`Edit locked (${editWindow?.label || 'expired'})`"
+                                            >
+                                                <svg class="w-4 h-4 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                                </svg>
+                                                <span>Edit Locked</span>
+                                            </div>
+
+                                            <!-- Approve / Reject PO -->
+                                            <button
+                                                v-if="canApprovePurchases && order.approval_status !== 'approved' && order.status !== 'cancelled'"
+                                                @click="approveOrder(order)"
+                                                type="button"
+                                                class="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded-lg transition text-left"
+                                            >
+                                                <svg class="w-4 h-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                </svg>
+                                                <span>Approve PO</span>
+                                            </button>
+
+                                            <button
+                                                v-if="canApprovePurchases && order.approval_status === 'pending' && order.status !== 'cancelled'"
+                                                @click="openRejectModal(order)"
+                                                type="button"
+                                                class="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg transition text-left"
+                                            >
+                                                <svg class="w-4 h-4 text-rose-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                </svg>
+                                                <span>Reject PO</span>
+                                            </button>
 
                                             <!-- Receive Items Button -->
                                             <button 
-                                                v-if="['ordered', 'partially_received'].includes(order.status)"
+                                                v-if="order.approval_status === 'approved' && ['ordered', 'partially_received'].includes(order.status)"
                                                 @click="openReceiveModal(order)"
                                                 type="button"
                                                 class="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded-lg transition text-left"
@@ -516,7 +638,7 @@ function submitReceive() {
 
                                             <!-- Close Order (Complete) Button -->
                                             <button 
-                                                v-if="order.status === 'partially_received'"
+                                                v-if="order.approval_status === 'approved' && order.status === 'partially_received'"
                                                 @click="openCloseModal(order)"
                                                 type="button"
                                                 class="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50 rounded-lg transition text-left"
@@ -529,7 +651,7 @@ function submitReceive() {
 
                                             <!-- Mark Ordered Button -->
                                             <button 
-                                                v-if="order.status === 'draft'"
+                                                v-if="order.approval_status === 'approved' && order.status === 'draft'"
                                                 @click="markOrdered(order)"
                                                 type="button"
                                                 class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-indigo-700 hover:bg-indigo-50 rounded-lg transition text-left"
@@ -542,7 +664,7 @@ function submitReceive() {
 
                                             <!-- Pay Vendor Bill -->
                                             <button 
-                                                v-if="order.due_amount > 0 && order.status !== 'cancelled'"
+                                                v-if="order.approval_status === 'approved' && order.due_amount > 0 && order.status !== 'cancelled'"
                                                 @click="openPaymentModal(order)"
                                                 type="button"
                                                 class="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded-lg transition text-left"
@@ -1227,6 +1349,48 @@ class="w-24 px-2 py-1 rounded-lg border border-slate-200 text-xs font-mono"
             @confirm="executePoAction"
             @close="poActionModal = null"
         />
+
+        <!-- Reject PO Modal -->
+        <Modal :show="isRejectModalOpen" @close="isRejectModalOpen = false" maxWidth="md">
+            <form @submit.prevent="submitReject" class="p-6 space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Reject Purchase Order</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">{{ rejectingPo?.po_number || rejectingPo?.order_number }}</p>
+                    </div>
+                    <button type="button" @click="isRejectModalOpen = false" class="text-slate-400 hover:text-slate-600 text-lg leading-none">&times;</button>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Rejection Reason *</label>
+                    <textarea
+                        v-model="rejectForm.rejection_reason"
+                        rows="3"
+                        required
+                        placeholder="Explain why this PO is rejected..."
+                        class="w-full text-xs rounded-xl border border-slate-200 focus:border-rose-500 focus:ring-1 focus:ring-rose-500 p-3"
+                    ></textarea>
+                    <div v-if="rejectForm.errors.rejection_reason" class="text-xs text-rose-500 mt-1">{{ rejectForm.errors.rejection_reason }}</div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="isRejectModalOpen = false"
+                        class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        :disabled="rejectForm.processing"
+                        class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition disabled:opacity-50"
+                    >
+                        {{ rejectForm.processing ? 'Rejecting...' : 'Confirm Reject' }}
+                    </button>
+                </div>
+            </form>
+        </Modal>
 
         <!-- Camera Barcode Scanner Modal for Inbound Receiving -->
         <BarcodeCameraModal

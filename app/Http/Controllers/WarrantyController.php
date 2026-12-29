@@ -5,9 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\ProductSerial;
 use App\Models\ServiceTicket;
-use App\Models\StockLevel;
 use App\Models\Warehouse;
 use App\Services\SerialService;
+use App\Services\StockService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -36,15 +36,18 @@ class WarrantyController extends Controller
             })
             ->when($request->filled('warehouse_id'), fn ($q) => $q->where('warehouse_id', $warehouseFilter));
 
+        $today = Carbon::today()->toDateString();
+        $in30Days = Carbon::today()->addDays(30)->toDateString();
+
         if ($statusFilter === 'active') {
-            $query->where('status', 'sold')->whereNotNull('warranty_expires_at')->where('warranty_expires_at', '>', now());
+            $query->where('status', 'sold')->whereNotNull('warranty_expires_at')->whereDate('warranty_expires_at', '>=', $today);
         } elseif ($statusFilter === 'expiring_soon') {
             $query->where('status', 'sold')
                 ->whereNotNull('warranty_expires_at')
-                ->where('warranty_expires_at', '>', now())
-                ->where('warranty_expires_at', '<=', now()->addDays(30));
+                ->whereDate('warranty_expires_at', '>=', $today)
+                ->whereDate('warranty_expires_at', '<=', $in30Days);
         } elseif ($statusFilter === 'expired') {
-            $query->where('status', 'sold')->whereNotNull('warranty_expires_at')->where('warranty_expires_at', '<=', now());
+            $query->where('status', 'sold')->whereNotNull('warranty_expires_at')->whereDate('warranty_expires_at', '<', $today);
         } elseif ($statusFilter === 'in_stock') {
             $query->where('status', 'in_stock');
         } elseif ($statusFilter === 'defective') {
@@ -57,8 +60,8 @@ class WarrantyController extends Controller
 
         $metrics = [
             'total_serials' => ProductSerial::where('team_id', $teamId)->count(),
-            'active_warranties' => ProductSerial::where('team_id', $teamId)->where('status', 'sold')->where('warranty_expires_at', '>', now())->count(),
-            'expiring_soon' => ProductSerial::where('team_id', $teamId)->where('status', 'sold')->where('warranty_expires_at', '>', now())->where('warranty_expires_at', '<=', now()->addDays(30))->count(),
+            'active_warranties' => ProductSerial::where('team_id', $teamId)->where('status', 'sold')->whereDate('warranty_expires_at', '>=', $today)->count(),
+            'expiring_soon' => ProductSerial::where('team_id', $teamId)->where('status', 'sold')->whereDate('warranty_expires_at', '>=', $today)->whereDate('warranty_expires_at', '<=', $in30Days)->count(),
             'defective_count' => ProductSerial::where('team_id', $teamId)->where('status', 'defective')->count(),
             'in_stock_count' => ProductSerial::where('team_id', $teamId)->where('status', 'in_stock')->count(),
         ];
@@ -80,34 +83,65 @@ class WarrantyController extends Controller
         ]);
     }
 
-    public function markDefective(Request $request, ProductSerial $serial, SerialService $serialService)
+    public function markDefective(Request $request, ProductSerial $serial, SerialService $serialService, StockService $stockService)
     {
         $teamId = Auth::user()->current_team_id;
         abort_if($serial->team_id !== $teamId, 403);
+
+        if ($serial->status === 'defective') {
+            return redirect()->back()->with('error', "Serial {$serial->serial_number} is already marked as defective.");
+        }
 
         $validated = $request->validate([
             'reason' => 'required|string|max:500',
         ]);
 
-        $serialService->markDefective($serial, $validated['reason']);
+        $wasInStock = $serial->status === 'in_stock';
+
+        DB::transaction(function () use ($serial, $serialService, $stockService, $validated, $wasInStock) {
+            $serialService->markDefective($serial, $validated['reason']);
+
+            if ($wasInStock && $serial->warehouse_id) {
+                $stockService->stockOut(
+                    $serial->warehouse_id,
+                    $serial->product_id,
+                    1,
+                    $serial->product_variant_id,
+                    ProductSerial::class,
+                    $serial->id,
+                    "Marked defective (SN: {$serial->serial_number}): {$validated['reason']}"
+                );
+            }
+        });
 
         return redirect()->back()->with('success', "Serial {$serial->serial_number} marked as defective.");
     }
 
     /**
-     * Return available in-stock serial numbers for a product to use as a warranty replacement.
+     * Return available in-stock serial numbers for a product (and optional variant) to use as a warranty replacement.
      */
-    public function availableReplacements(Product $product)
+    public function availableReplacements(Request $request, Product $product)
     {
         $teamId = Auth::user()->current_team_id;
         abort_if($product->team_id !== $teamId, 403);
 
-        $serials = ProductSerial::where('team_id', $teamId)
+        $query = ProductSerial::where('team_id', $teamId)
             ->where('product_id', $product->id)
             ->where('status', 'in_stock')
-            ->with('warehouse:id,name')
+            ->with('warehouse:id,name');
+
+        if ($request->has('variant_id')) {
+            $variantId = $request->input('variant_id');
+            if ($variantId === null || $variantId === '' || $variantId === 'null') {
+                $query->whereNull('product_variant_id');
+            } else {
+                $query->where('product_variant_id', (int) $variantId);
+            }
+        }
+
+        $serials = $query
             ->orderBy('id', 'asc')
-            ->get(['id', 'serial_number', 'warehouse_id']);
+            ->get(['id', 'serial_number', 'warehouse_id', 'product_variant_id']);
 
         return response()->json(['serials' => $serials]);
     }
@@ -116,7 +150,7 @@ class WarrantyController extends Controller
      * Process a customer warranty claim: either create a $0 Service Ticket (repair)
      * or issue an instant replacement serial from in-stock inventory.
      */
-    public function claimWarranty(Request $request, ProductSerial $serial, SerialService $serialService)
+    public function claimWarranty(Request $request, ProductSerial $serial, SerialService $serialService, StockService $stockService)
     {
         $teamId = Auth::user()->current_team_id;
         abort_if($serial->team_id !== $teamId, 403);
@@ -130,7 +164,12 @@ class WarrantyController extends Controller
             'reason' => 'required|string|max:500',
             'replacement_serial_id' => 'required_if:claim_type,replace|nullable|integer',
             'technician_name' => 'nullable|string|max:120',
+            'allow_expired' => 'nullable|boolean',
         ]);
+
+        if ($serial->warranty_expires_at && Carbon::today()->gt(Carbon::parse($serial->warranty_expires_at)) && !$request->boolean('allow_expired')) {
+            return redirect()->back()->with('error', "Warranty for Serial {$serial->serial_number} expired on {$serial->warranty_expires_at->toDateString()}. Enable 'Override expired warranty' to proceed.");
+        }
 
         if ($validated['claim_type'] === 'repair') {
             $ticket = DB::transaction(function () use ($serial, $validated, $serialService, $teamId) {
@@ -164,18 +203,25 @@ class WarrantyController extends Controller
             return redirect()->back()->with('success', "Warranty repair ticket {$ticket->ticket_number} created for Serial {$serial->serial_number}.");
         }
 
-        // Instant Replacement
-        $replacement = ProductSerial::where('team_id', $teamId)
+        // Instant Replacement (must match product & variant)
+        $repQuery = ProductSerial::where('team_id', $teamId)
             ->where('id', $validated['replacement_serial_id'])
             ->where('product_id', $serial->product_id)
-            ->where('status', 'in_stock')
-            ->first();
+            ->where('status', 'in_stock');
 
-        if (!$replacement) {
-            return redirect()->back()->with('error', 'Selected replacement serial is not available in stock.');
+        if ($serial->product_variant_id) {
+            $repQuery->where('product_variant_id', $serial->product_variant_id);
+        } else {
+            $repQuery->whereNull('product_variant_id');
         }
 
-        DB::transaction(function () use ($serial, $replacement, $validated, $serialService, $teamId) {
+        $replacement = $repQuery->first();
+
+        if (!$replacement) {
+            return redirect()->back()->with('error', 'Selected replacement serial is not available in stock for this product/variant.');
+        }
+
+        DB::transaction(function () use ($serial, $replacement, $validated, $serialService, $stockService) {
             $serialService->markDefective(
                 $serial,
                 "[Warranty Replaced with {$replacement->serial_number}] " . $validated['reason']
@@ -192,14 +238,17 @@ class WarrantyController extends Controller
                 'notes' => "Warranty replacement for defective SN: {$serial->serial_number}",
             ]);
 
-            // Deduct 1 unit from the replacement serial's warehouse stock level
-            $stockLevel = StockLevel::where('team_id', $teamId)
-                ->where('warehouse_id', $replacement->warehouse_id)
-                ->where('product_id', $replacement->product_id)
-                ->first();
-
-            if ($stockLevel && $stockLevel->quantity > 0) {
-                $stockLevel->decrement('quantity', 1);
+            // Deduct 1 unit via StockService (variant-aware + creates StockMovement ledger entry)
+            if ($replacement->warehouse_id) {
+                $stockService->stockOut(
+                    $replacement->warehouse_id,
+                    $replacement->product_id,
+                    1,
+                    $replacement->product_variant_id,
+                    ProductSerial::class,
+                    $replacement->id,
+                    "Warranty replacement for defective SN: {$serial->serial_number}"
+                );
             }
         });
 

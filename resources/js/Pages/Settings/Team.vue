@@ -16,6 +16,7 @@ const props = defineProps({
     allPermissions: Array,
     canManage: Boolean,
     currentUserId: Number,
+    defaultEditWindows: Object,
 });
 
 const page = usePage();
@@ -44,6 +45,56 @@ async function copyText(text, field) {
     } catch (e) {
         // Fallback if clipboard API unavailable
     }
+}
+
+// Edit Window Override Modal State
+const isEditWindowModalOpen = ref(false);
+const editWindowMember = ref(null);
+const editWindowModules = [
+    { key: 'sales', label: 'Sales & POS' },
+    { key: 'purchases', label: 'Purchase Orders' },
+    { key: 'expenses', label: 'Expenses' },
+];
+const editWindowForm = useForm({
+    edit_windows: {
+        sales: { mode: '', days: 3, until: '' },
+        purchases: { mode: '', days: 3, until: '' },
+        expenses: { mode: '', days: 3, until: '' },
+    },
+});
+
+function openEditWindowModal(member) {
+    editWindowMember.value = member;
+    const overrides = member.edit_windows || {};
+    for (const mod of ['sales', 'purchases', 'expenses']) {
+        const cfg = overrides[mod];
+        editWindowForm.edit_windows[mod] = {
+            mode: cfg?.mode || '',
+            days: cfg?.days ?? props.defaultEditWindows?.[mod]?.days ?? 3,
+            until: cfg?.until || '',
+        };
+    }
+    editWindowForm.clearErrors();
+    isEditWindowModalOpen.value = true;
+}
+
+function submitEditWindows() {
+    if (!editWindowMember.value) return;
+    const payload = {};
+    for (const mod of ['sales', 'purchases', 'expenses']) {
+        const cfg = editWindowForm.edit_windows[mod];
+        payload[mod] = cfg.mode
+            ? { mode: cfg.mode, days: cfg.days, until: cfg.until || null }
+            : null;
+    }
+    editWindowForm.transform(() => ({ edit_windows: payload }))
+        .put(route('settings.team.members.edit-windows', editWindowMember.value.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                isEditWindowModalOpen.value = false;
+                editWindowMember.value = null;
+            },
+        });
 }
 
 // Change Password Modal State
@@ -372,6 +423,16 @@ function executeRemoveMember() {
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
                                                 </svg>
                                                 <span>{{ member.is_owner ? 'Assign Branch' : 'Change Role & Branch' }}</span>
+                                            </button>
+                                            <button
+                                                v-if="!member.is_owner"
+                                                @click="openEditWindowModal(member)"
+                                                class="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 font-semibold transition-colors"
+                                            >
+                                                <svg class="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                </svg>
+                                                <span>Edit Time Windows</span>
                                             </button>
                                             <button
                                                 @click="openPasswordModal(member)"
@@ -769,6 +830,74 @@ class="w-full text-xs px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-x
                 </div>
             </div>
         </div>
+
+        <!-- Edit Time Window Override Modal -->
+        <Modal :show="isEditWindowModalOpen" @close="isEditWindowModalOpen = false" maxWidth="lg">
+            <form @submit.prevent="submitEditWindows" class="p-6 space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Edit Time Windows</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Override company defaults for <strong>{{ editWindowMember?.name }}</strong></p>
+                    </div>
+                    <button type="button" @click="isEditWindowModalOpen = false" class="text-slate-400 hover:text-slate-600 text-lg leading-none">&times;</button>
+                </div>
+
+                <div class="space-y-3">
+                    <div
+                        v-for="mod in editWindowModules"
+                        :key="mod.key"
+                        class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
+                    >
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-slate-800">{{ mod.label }}</span>
+                            <span class="text-[10px] text-slate-400">
+                                Default: {{ props.defaultEditWindows?.[mod.key]?.mode || 'same_day' }}
+                            </span>
+                        </div>
+
+                        <select
+                            v-model="editWindowForm.edit_windows[mod.key].mode"
+                            class="w-full text-xs px-2.5 py-2 bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500"
+                        >
+                            <option value="">Use Company Default</option>
+                            <option value="same_day">Same Day Only</option>
+                            <option value="days">Select Days</option>
+                            <option value="until_date">Select Specific Days</option>
+                            <option value="unlimited">Unlimited</option>
+                        </select>
+
+                        <div v-if="editWindowForm.edit_windows[mod.key].mode === 'days'">
+                            <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Days Allowed</label>
+                            <input
+                                type="number"
+                                min="0"
+                                max="365"
+                                v-model.number="editWindowForm.edit_windows[mod.key].days"
+                                class="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg"
+                            />
+                        </div>
+
+                        <div v-if="editWindowForm.edit_windows[mod.key].mode === 'until_date'">
+                            <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Editable Until</label>
+                            <input
+                                type="date"
+                                v-model="editWindowForm.edit_windows[mod.key].until"
+                                class="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg"
+                            />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" @click="isEditWindowModalOpen = false" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50">
+                        Cancel
+                    </button>
+                    <button type="submit" :disabled="editWindowForm.processing" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">
+                        {{ editWindowForm.processing ? 'Saving...' : 'Save Overrides' }}
+                    </button>
+                </div>
+            </form>
+        </Modal>
 
         <!-- Create / Edit Custom Role Modal -->
         <Modal :show="showCustomRoleModal" @close="showCustomRoleModal = false">

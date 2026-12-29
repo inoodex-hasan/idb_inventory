@@ -17,6 +17,9 @@ const props = defineProps({
     employees: Array,
     financialAccounts: Array,
     filters: Object,
+    canApproveExpenses: Boolean,
+    approvalRequired: Boolean,
+    editWindow: Object,
 });
 
 const defaultAccount = computed(() => {
@@ -37,10 +40,12 @@ const accountOptions = computed(() => {
 
 const search = ref(props.filters.search || '');
 const categoryId = ref(props.filters.category_id || '');
+const approvalStatus = ref(props.filters.approval_status || '');
 const startDate = ref(props.filters.start_date || '');
 const endDate = ref(props.filters.end_date || '');
 
 const isModalOpen = ref(false);
+const editingExpenseId = ref(null);
 const isCategoryModalOpen = ref(false);
 const isCreatingInlineCategory = ref(false);
 
@@ -63,6 +68,7 @@ const form = useForm({
 });
 
 function openModal() {
+    editingExpenseId.value = null;
     form.reset();
     form.expense_date = new Date().toISOString().slice(0, 10);
     form.financial_account_id = defaultAccount.value?.id || '';
@@ -72,7 +78,32 @@ function openModal() {
     isModalOpen.value = true;
 }
 
+function openEditExpenseModal(exp) {
+    editingExpenseId.value = exp.id;
+    form.clearErrors();
+    form.title = exp.title || '';
+    form.amount = exp.amount || '';
+    form.expense_category_id = exp.expense_category_id || '';
+    form.financial_account_id = exp.financial_account_id || defaultAccount.value?.id || '';
+    form.employee_id = exp.employee_id || '';
+    form.expense_date = exp.expense_date ? String(exp.expense_date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    form.payment_method = exp.payment_method || '';
+    form.vendor_or_payee = exp.vendor_or_payee || '';
+    form.receipt_reference = exp.receipt_reference || '';
+    form.notes = exp.notes || '';
+    isModalOpen.value = true;
+}
+
 function submitExpense() {
+    if (editingExpenseId.value) {
+        form.put(route('expenses.update', editingExpenseId.value), {
+            onSuccess: () => {
+                isModalOpen.value = false;
+                editingExpenseId.value = null;
+            },
+        });
+        return;
+    }
     form.post(route('expenses.store'), {
         onSuccess: () => {
             isModalOpen.value = false;
@@ -152,6 +183,7 @@ function applyFilters() {
     const params = {};
     if (search.value) params.search = search.value;
     if (categoryId.value) params.category_id = categoryId.value;
+    if (approvalStatus.value) params.approval_status = approvalStatus.value;
     if (startDate.value) params.start_date = startDate.value;
     if (endDate.value) params.end_date = endDate.value;
     router.get(route('expenses.index'), params, { preserveState: true, replace: true });
@@ -160,9 +192,59 @@ function applyFilters() {
 function resetFilters() {
     search.value = '';
     categoryId.value = '';
+    approvalStatus.value = '';
     startDate.value = '';
     endDate.value = '';
     router.get(route('expenses.index'), {}, { preserveState: false, replace: true });
+}
+
+function filterPendingApproval() {
+    approvalStatus.value = approvalStatus.value === 'pending' ? '' : 'pending';
+    applyFilters();
+}
+
+const approvingExpense = ref(null);
+const isApprovingExpense = ref(false);
+
+function approveExpense(exp) {
+    approvingExpense.value = exp;
+}
+
+function executeApproveExpense() {
+    if (!approvingExpense.value) return;
+    isApprovingExpense.value = true;
+    router.post(route('expenses.approve', approvingExpense.value.id), {}, {
+        preserveScroll: true,
+        onFinish: () => {
+            isApprovingExpense.value = false;
+            approvingExpense.value = null;
+        },
+    });
+}
+
+const isRejectModalOpen = ref(false);
+const rejectingExpense = ref(null);
+const rejectForm = useForm({
+    rejection_reason: '',
+});
+
+function openRejectModal(exp) {
+    rejectingExpense.value = exp;
+    rejectForm.rejection_reason = '';
+    rejectForm.clearErrors();
+    isRejectModalOpen.value = true;
+}
+
+function submitReject() {
+    if (!rejectingExpense.value) return;
+    rejectForm.post(route('expenses.reject', rejectingExpense.value.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            isRejectModalOpen.value = false;
+            rejectingExpense.value = null;
+            rejectForm.reset();
+        },
+    });
 }
 </script>
 
@@ -231,6 +313,29 @@ function resetFilters() {
                         <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
                     </select>
 
+                    <select
+                        v-model="approvalStatus"
+                        @change="applyFilters"
+                        class="text-xs rounded-xl border border-slate-200 py-2 pl-2.5 pr-8 min-w-[125px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Approvals</option>
+                        <option value="pending">Pending Approval</option>
+                        <option value="approved">Approved</option>
+                        <option value="rejected">Rejected</option>
+                    </select>
+
+                    <button
+                        v-if="(metrics?.pending_count || 0) > 0"
+                        type="button"
+                        @click="filterPendingApproval"
+                        class="px-2.5 py-2 rounded-xl text-xs font-bold border transition whitespace-nowrap"
+                        :class="approvalStatus === 'pending'
+                            ? 'bg-amber-500 text-white border-amber-500'
+                            : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'"
+                    >
+                        Pending ({{ metrics.pending_count }})
+                    </button>
+
                     <input
                         v-model="startDate"
                         @change="applyFilters"
@@ -253,7 +358,7 @@ function resetFilters() {
                     </button>
 
                     <button
-                        v-if="search || categoryId || startDate || endDate"
+                        v-if="search || categoryId || approvalStatus || startDate || endDate"
                         @click="resetFilters"
                         class="px-2 py-2 text-slate-500 hover:text-slate-800 text-xs font-semibold transition"
                     >
@@ -296,6 +401,7 @@ function resetFilters() {
                                 <th class="py-3 px-4 whitespace-nowrap">Payee / Vendor</th>
                                 <th class="py-3 px-4 whitespace-nowrap">Date</th>
                                 <th class="py-3 px-4 whitespace-nowrap">Payment Method</th>
+                                <th class="py-3 px-4 text-center whitespace-nowrap">Status</th>
                                 <th class="py-3 px-4 text-right whitespace-nowrap">Amount</th>
                                 <th class="py-3 px-4 text-right whitespace-nowrap">Action</th>
                             </tr>
@@ -331,12 +437,79 @@ function resetFilters() {
                                         {{ exp.financial_account.institution_name }} ({{ exp.financial_account.account_number }})
                                     </div>
                                 </td>
+                                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                                    <span
+                                        v-if="exp.approval_status === 'pending'"
+                                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200"
+                                    >
+                                        Pending
+                                    </span>
+                                    <span
+                                        v-else-if="exp.approval_status === 'rejected'"
+                                        :title="exp.rejection_reason || 'Rejected'"
+                                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 cursor-help"
+                                    >
+                                        Rejected
+                                    </span>
+                                    <span
+                                        v-else
+                                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200"
+                                    >
+                                        Approved
+                                    </span>
+                                </td>
                                 <td class="py-3.5 px-4 text-right font-bold text-rose-600 whitespace-nowrap">
                                     <CurrencyDisplay :amount="exp.amount" />
                                 </td>
                                 <td class="py-3.5 px-4 text-right whitespace-nowrap">
                                     <ActionDropdown>
                                         <div class="p-1 space-y-0.5">
+                                            <button
+                                                v-if="exp.can_edit !== false"
+                                                @click="openEditExpenseModal(exp)"
+                                                type="button"
+                                                class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-600 rounded-lg transition text-left"
+                                            >
+                                                <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                                </svg>
+                                                <span>Edit Expense</span>
+                                            </button>
+                                            <div
+                                                v-else
+                                                class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-300 cursor-not-allowed text-left"
+                                                :title="`Edit locked (${editWindow?.label || 'expired'})`"
+                                            >
+                                                <svg class="w-4 h-4 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                                </svg>
+                                                <span>Edit Locked</span>
+                                            </div>
+
+                                            <button
+                                                v-if="canApproveExpenses && exp.approval_status !== 'approved'"
+                                                @click="approveExpense(exp)"
+                                                type="button"
+                                                class="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded-lg transition text-left"
+                                            >
+                                                <svg class="w-4 h-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                </svg>
+                                                <span>Approve Expense</span>
+                                            </button>
+
+                                            <button
+                                                v-if="canApproveExpenses && exp.approval_status === 'pending'"
+                                                @click="openRejectModal(exp)"
+                                                type="button"
+                                                class="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg transition text-left"
+                                            >
+                                                <svg class="w-4 h-4 text-rose-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                </svg>
+                                                <span>Reject Expense</span>
+                                            </button>
+
                                             <button
                                                 @click="deleteExpense(exp)"
                                                 type="button"
@@ -353,7 +526,7 @@ function resetFilters() {
                             </tr>
 
                             <tr v-if="expenses.data.length === 0">
-                                <td colspan="7" class="py-10 text-center text-slate-400">
+                                <td colspan="8" class="py-10 text-center text-slate-400">
                                     No expense records found. Click "+ Record Expense" to log overheads.
                                 </td>
                             </tr>
@@ -368,8 +541,8 @@ function resetFilters() {
             <div class="p-6 sm:p-7">
                 <div class="flex items-center justify-between pb-3 border-b border-slate-100">
                     <div>
-                        <h3 class="text-base font-bold text-slate-900">Record Business Expense</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Log an overhead or operational expense with dynamic disbursement tracking</p>
+                        <h3 class="text-base font-bold text-slate-900">{{ editingExpenseId ? 'Edit Expense' : 'Record Business Expense' }}</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">{{ editingExpenseId ? 'Update expense details and adjust linked account balances automatically' : 'Log an overhead or operational expense with dynamic disbursement tracking' }}</p>
                     </div>
                     <button @click="isModalOpen = false" class="text-slate-400 hover:text-slate-600 text-lg leading-none">&times;</button>
                 </div>
@@ -601,6 +774,63 @@ function resetFilters() {
                     </button>
                 </div>
             </div>
+        </Modal>
+
+        <!-- Approve Expense Confirmation Modal -->
+        <ConfirmationModal
+            :show="!!approvingExpense"
+            title="Approve Expense"
+            variant="info"
+            icon="info"
+            :item-name="approvingExpense ? `#${approvingExpense.expense_number} - ${approvingExpense.title}` : ''"
+            message="Approve this expense voucher? Once approved, the amount will be deducted from the selected financial account."
+            confirm-text="Approve Expense"
+            processing-text="Approving..."
+            :processing="isApprovingExpense"
+            @confirm="executeApproveExpense"
+            @close="approvingExpense = null"
+        />
+
+        <!-- Reject Expense Modal -->
+        <Modal :show="isRejectModalOpen" @close="isRejectModalOpen = false" maxWidth="md">
+            <form @submit.prevent="submitReject" class="p-6 space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Reject Expense</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">#{{ rejectingExpense?.expense_number }} - {{ rejectingExpense?.title }}</p>
+                    </div>
+                    <button type="button" @click="isRejectModalOpen = false" class="text-slate-400 hover:text-slate-600 text-lg leading-none">&times;</button>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Rejection Reason *</label>
+                    <textarea
+                        v-model="rejectForm.rejection_reason"
+                        rows="3"
+                        required
+                        placeholder="Explain why this expense is rejected..."
+                        class="w-full text-xs rounded-xl border border-slate-200 focus:border-rose-500 focus:ring-1 focus:ring-rose-500 p-3"
+                    ></textarea>
+                    <div v-if="rejectForm.errors.rejection_reason" class="text-xs text-rose-500 mt-1">{{ rejectForm.errors.rejection_reason }}</div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="isRejectModalOpen = false"
+                        class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        :disabled="rejectForm.processing"
+                        class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition disabled:opacity-50"
+                    >
+                        {{ rejectForm.processing ? 'Rejecting...' : 'Confirm Reject' }}
+                    </button>
+                </div>
+            </form>
         </Modal>
 
         <!-- Delete Expense Confirmation Modal -->

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\ProductVariant;
 use App\Models\StockLevel;
 use App\Models\StockMovement;
 use App\Models\Warehouse;
@@ -11,6 +12,7 @@ use App\Services\StockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class InventoryController extends Controller
@@ -27,7 +29,30 @@ class InventoryController extends Controller
         // Warehouses & Categories for filters & modals
         $warehouses = Warehouse::where('team_id', $teamId)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']);
         $categories = ProductCategory::where('team_id', $teamId)->orderBy('name')->get(['id', 'name']);
-        $productsList = Product::where('team_id', $teamId)->orderBy('name')->get(['id', 'name', 'sku', 'barcode', 'cost_price']);
+        $productsList = Product::where('team_id', $teamId)
+            ->with([
+                'variants' => fn ($q) => $q->where('is_active', true)
+                    ->with(['stockLevels:id,product_id,product_variant_id,warehouse_id,quantity,reserved_quantity'])
+                    ->orderBy('name'),
+            ])
+            ->orderBy('name')
+            ->get(['id', 'name', 'sku', 'barcode', 'cost_price', 'has_variants'])
+            ->map(fn (Product $p) => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'sku' => $p->sku,
+                'barcode' => $p->barcode,
+                'cost_price' => (float) $p->cost_price,
+                'has_variants' => (bool) $p->has_variants,
+                'variants' => $p->variants->map(fn (ProductVariant $v) => [
+                    'id' => $v->id,
+                    'name' => $v->name,
+                    'sku' => $v->sku,
+                    'stocks' => $v->stockLevels->mapWithKeys(fn ($sl) => [
+                        $sl->warehouse_id => (float) $sl->quantity,
+                    ]),
+                ])->values(),
+            ]);
 
         // Global KPI Metrics across all inventory
         $totalUnits = (float) StockLevel::where('team_id', $teamId)->sum('quantity');
@@ -88,7 +113,7 @@ class InventoryController extends Controller
                     if ($warehouseId) {
                         $q->where('warehouse_id', $warehouseId);
                     }
-                    $q->with('warehouse:id,name,code');
+                    $q->with(['warehouse:id,name,code', 'variant:id,name']);
                 },
             ]);
 
@@ -164,6 +189,8 @@ class InventoryController extends Controller
                     'warehouses' => $product->stockLevels->map(fn ($sl) => [
                         'warehouse_id' => $sl->warehouse_id,
                         'warehouse_name' => $sl->warehouse?->name ?? 'Unknown',
+                        'variant_id' => $sl->product_variant_id,
+                        'variant_name' => $sl->variant?->name,
                         'quantity' => (float) $sl->quantity,
                         'reserved' => (float) $sl->reserved_quantity,
                         'available' => max(0, (float) $sl->quantity - (float) $sl->reserved_quantity),
@@ -177,6 +204,7 @@ class InventoryController extends Controller
             ->where('team_id', $teamId)
             ->with([
                 'product:id,name,sku',
+                'variant:id,name,sku',
                 'warehouse:id,name,code',
             ]);
 
@@ -218,8 +246,9 @@ class InventoryController extends Controller
         $teamId = Auth::user()->current_team_id;
 
         $validated = $request->validate([
-            'warehouse_id' => 'required|exists:warehouses,id',
-            'product_id' => 'required|exists:products,id',
+            'warehouse_id' => ['required', Rule::exists('warehouses', 'id')->where('team_id', $teamId)],
+            'product_id' => ['required', Rule::exists('products', 'id')->where('team_id', $teamId)],
+            'product_variant_id' => 'nullable|integer',
             'new_quantity' => 'required|numeric|min:0',
             'reason' => 'required|string|max:500',
         ]);
@@ -228,15 +257,29 @@ class InventoryController extends Controller
         $product = Product::where('team_id', $teamId)->findOrFail($validated['product_id']);
         $warehouse = Warehouse::where('team_id', $teamId)->findOrFail($validated['warehouse_id']);
 
+        $variantId = null;
+        $variantLabel = '';
+        if ($product->has_variants && $product->variants()->where('is_active', true)->exists()) {
+            if (empty($validated['product_variant_id'])) {
+                return redirect()->back()->withErrors(['product_variant_id' => 'Please select a variant for this product.']);
+            }
+            $variant = ProductVariant::where('team_id', $teamId)
+                ->where('product_id', $product->id)
+                ->findOrFail($validated['product_variant_id']);
+            $variantId = $variant->id;
+            $variantLabel = " ({$variant->name})";
+        }
+
         try {
             $stockService->adjust(
                 warehouseId: $warehouse->id,
                 productId: $product->id,
                 newPhysicalCount: (float) $validated['new_quantity'],
-                reason: $validated['reason']
+                reason: $validated['reason'],
+                variantId: $variantId
             );
 
-            return redirect()->back()->with('success', "Stock for '{$product->name}' at '{$warehouse->name}' adjusted to {$validated['new_quantity']} units.");
+            return redirect()->back()->with('success', "Stock for '{$product->name}{$variantLabel}' at '{$warehouse->name}' adjusted to {$validated['new_quantity']} units.");
         } catch (\Throwable $e) {
             return redirect()->back()->with('error', $e->getMessage());
         }
@@ -247,9 +290,10 @@ class InventoryController extends Controller
         $teamId = Auth::user()->current_team_id;
 
         $validated = $request->validate([
-            'from_warehouse_id' => 'required|exists:warehouses,id',
-            'to_warehouse_id' => 'required|exists:warehouses,id|different:from_warehouse_id',
-            'product_id' => 'required|exists:products,id',
+            'from_warehouse_id' => ['required', Rule::exists('warehouses', 'id')->where('team_id', $teamId)],
+            'to_warehouse_id' => ['required', Rule::exists('warehouses', 'id')->where('team_id', $teamId), 'different:from_warehouse_id'],
+            'product_id' => ['required', Rule::exists('products', 'id')->where('team_id', $teamId)],
+            'product_variant_id' => 'nullable|integer',
             'quantity' => 'required|numeric|min:0.01',
             'reason' => 'nullable|string|max:500',
         ]);
@@ -258,16 +302,30 @@ class InventoryController extends Controller
         $fromWh = Warehouse::where('team_id', $teamId)->findOrFail($validated['from_warehouse_id']);
         $toWh = Warehouse::where('team_id', $teamId)->findOrFail($validated['to_warehouse_id']);
 
+        $variantId = null;
+        $variantLabel = '';
+        if ($product->has_variants && $product->variants()->where('is_active', true)->exists()) {
+            if (empty($validated['product_variant_id'])) {
+                return redirect()->back()->withErrors(['product_variant_id' => 'Please select a variant for this product.']);
+            }
+            $variant = ProductVariant::where('team_id', $teamId)
+                ->where('product_id', $product->id)
+                ->findOrFail($validated['product_variant_id']);
+            $variantId = $variant->id;
+            $variantLabel = " ({$variant->name})";
+        }
+
         try {
             $stockService->transfer(
                 fromWarehouseId: $fromWh->id,
                 toWarehouseId: $toWh->id,
                 productId: $product->id,
                 quantity: (float) $validated['quantity'],
+                variantId: $variantId,
                 reason: $validated['reason'] ?? 'Inter-warehouse inventory transfer'
             );
 
-            return redirect()->back()->with('success', "Transferred {$validated['quantity']} units of '{$product->name}' from '{$fromWh->name}' to '{$toWh->name}'.");
+            return redirect()->back()->with('success', "Transferred {$validated['quantity']} units of '{$product->name}{$variantLabel}' from '{$fromWh->name}' to '{$toWh->name}'.");
         } catch (\Throwable $e) {
             return redirect()->back()->with('error', $e->getMessage());
         }

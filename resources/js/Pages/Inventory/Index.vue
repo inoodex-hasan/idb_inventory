@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -46,6 +46,7 @@ const isLookingUp = ref(false);
 // Adjust Form
 const adjustForm = useForm({
     product_id: '',
+    product_variant_id: '',
     warehouse_id: props.warehouses[0]?.id || '',
     new_quantity: '',
     reason: '',
@@ -54,10 +55,24 @@ const adjustForm = useForm({
 // Transfer Form
 const transferForm = useForm({
     product_id: '',
+    product_variant_id: '',
     from_warehouse_id: props.warehouses[0]?.id || '',
     to_warehouse_id: props.warehouses[1]?.id || '',
     quantity: 1,
     reason: '',
+});
+
+const adjustSelectedProduct = computed(() => (props.productsList || []).find(p => String(p.id) === String(adjustForm.product_id)) || null);
+const adjustVariants = computed(() => adjustSelectedProduct.value?.variants || []);
+
+const transferSelectedProduct = computed(() => (props.productsList || []).find(p => String(p.id) === String(transferForm.product_id)) || null);
+const transferVariants = computed(() => transferSelectedProduct.value?.variants || []);
+
+watch(() => adjustForm.product_id, () => {
+    adjustForm.product_variant_id = '';
+});
+watch(() => transferForm.product_id, () => {
+    transferForm.product_variant_id = '';
 });
 
 function handleFilter() {
@@ -524,11 +539,11 @@ const productOptions = computed(() => {
                                 <td class="py-3.5 px-4">
                                     <div v-if="item.warehouses && item.warehouses.length > 0" class="flex flex-wrap gap-1.5 max-w-xs">
                                         <span
-                                            v-for="wh in item.warehouses"
-                                            :key="wh.warehouse_id"
+                                            v-for="(wh, wIdx) in item.warehouses"
+                                            :key="`${wh.warehouse_id}-${wh.variant_id || 'base'}-${wIdx}`"
                                             class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-50 border border-slate-200 whitespace-nowrap"
                                         >
-                                            <span class="text-slate-500">{{ wh.warehouse_name }}:</span>
+                                            <span class="text-slate-500">{{ wh.warehouse_name }}<span v-if="wh.variant_name" class="text-indigo-600 font-semibold"> ({{ wh.variant_name }})</span>:</span>
                                             <span class="font-bold text-slate-900">{{ wh.quantity }}</span>
                                         </span>
                                     </div>
@@ -638,8 +653,11 @@ const productOptions = computed(() => {
                                 </td>
 
                                 <td class="py-3 px-4 whitespace-nowrap">
-                                    <div class="font-bold text-slate-900 max-w-[180px] lg:max-w-[240px] truncate" :title="m.product?.name || 'Deleted Product'">{{ m.product?.name || 'Deleted Product' }}</div>
-                                    <div class="text-[10px] text-slate-400 font-mono">{{ m.product?.sku }}</div>
+                                    <div class="font-bold text-slate-900 max-w-[180px] lg:max-w-[240px] truncate" :title="m.product?.name || 'Deleted Product'">
+                                        {{ m.product?.name || 'Deleted Product' }}
+                                        <span v-if="m.variant?.name" class="ml-1 text-[10px] font-semibold text-indigo-600">({{ m.variant.name }})</span>
+                                    </div>
+                                    <div class="text-[10px] text-slate-400 font-mono">{{ m.variant?.sku || m.product?.sku }}</div>
                                 </td>
 
                                 <td class="py-3 px-4 font-medium text-slate-700 whitespace-nowrap">
@@ -720,6 +738,23 @@ const productOptions = computed(() => {
                             sublabelKey="sku"
                             :error="adjustForm.errors.product_id"
                         />
+                    </div>
+
+                    <div v-if="adjustVariants.length > 0">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Select Variant *</label>
+                        <select
+                            v-model="adjustForm.product_variant_id"
+                            required
+                            class="w-full px-3.5 py-2 rounded-xl text-xs border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                        >
+                            <option value="">Choose variant...</option>
+                            <option v-for="v in adjustVariants" :key="v.id" :value="v.id">
+                                {{ v.name }} ({{ v.sku }}) — Current: {{ v.stocks?.[adjustForm.warehouse_id] ?? 0 }}
+                            </option>
+                        </select>
+                        <span v-if="adjustForm.errors.product_variant_id" class="text-[11px] text-rose-500 font-medium mt-1 block">
+                            {{ adjustForm.errors.product_variant_id }}
+                        </span>
                     </div>
 
                     <div>
@@ -811,6 +846,23 @@ const productOptions = computed(() => {
                             sublabelKey="sku"
                             :error="transferForm.errors.product_id"
                         />
+                    </div>
+
+                    <div v-if="transferVariants.length > 0">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Select Variant *</label>
+                        <select
+                            v-model="transferForm.product_variant_id"
+                            required
+                            class="w-full px-3.5 py-2 rounded-xl text-xs border border-slate-200 focus:border-indigo-500"
+                        >
+                            <option value="">Choose variant...</option>
+                            <option v-for="v in transferVariants" :key="v.id" :value="v.id">
+                                {{ v.name }} ({{ v.sku }}) — Available: {{ v.stocks?.[transferForm.from_warehouse_id] ?? 0 }}
+                            </option>
+                        </select>
+                        <span v-if="transferForm.errors.product_variant_id" class="text-[11px] text-rose-500 font-medium mt-1 block">
+                            {{ transferForm.errors.product_variant_id }}
+                        </span>
                     </div>
 
                     <div class="grid grid-cols-2 gap-3">

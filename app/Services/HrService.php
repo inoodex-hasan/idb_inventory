@@ -71,10 +71,11 @@ class HrService
 
     /**
      * Record a general business or office expense.
+     * When $autoApprove is false, the expense is saved as pending and no financial account withdrawal occurs.
      */
-    public function recordExpense(array $data): Expense
+    public function recordExpense(array $data, bool $autoApprove = true): Expense
     {
-        return DB::transaction(function () use ($data) {
+        return DB::transaction(function () use ($data, $autoApprove) {
             $teamId = Auth::user()?->current_team_id;
 
             $prefix = 'EXP-' . Carbon::now()->format('Ymd') . '-';
@@ -106,9 +107,13 @@ class HrService
                 'receipt_reference' => $data['receipt_reference'] ?? null,
                 'notes' => $data['notes'] ?? null,
                 'created_by' => Auth::id(),
+                'approval_status' => $autoApprove ? 'approved' : 'pending',
+                'approved_by' => $autoApprove ? Auth::id() : null,
+                'approved_at' => $autoApprove ? now() : null,
+                'rejection_reason' => null,
             ]);
 
-            if ($account) {
+            if ($autoApprove && $account) {
                 $account->withdraw($expense->amount, [
                     'reference_type' => Expense::class,
                     'reference_id' => $expense->id,
@@ -116,6 +121,41 @@ class HrService
                     'description' => "Expense voucher #{$expenseNumber}: {$expense->title}",
                     'date' => $expense->expense_date,
                 ]);
+            }
+
+            return $expense;
+        });
+    }
+
+    /**
+     * Approve a pending expense and withdraw its amount from the assigned financial account.
+     */
+    public function approveExpense(Expense $expense, int $approverId): Expense
+    {
+        return DB::transaction(function () use ($expense, $approverId) {
+            if ($expense->approval_status === 'approved') {
+                return $expense;
+            }
+
+            $expense->update([
+                'approval_status' => 'approved',
+                'approved_by' => $approverId,
+                'approved_at' => now(),
+                'rejection_reason' => null,
+            ]);
+
+            if ($expense->financial_account_id) {
+                $account = \App\Models\FinancialAccount::where('team_id', $expense->team_id)
+                    ->find($expense->financial_account_id);
+                if ($account) {
+                    $account->withdraw($expense->amount, [
+                        'reference_type' => Expense::class,
+                        'reference_id' => $expense->id,
+                        'reference_number' => $expense->expense_number,
+                        'description' => "Expense voucher #{$expense->expense_number}: {$expense->title}",
+                        'date' => $expense->expense_date,
+                    ]);
+                }
             }
 
             return $expense;
