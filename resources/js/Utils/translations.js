@@ -66,8 +66,14 @@ export const dictionary = {
 
     // Tenant Sidebar Navigation
     'Dashboard': 'ড্যাশবোর্ড',
+    'Approvals': 'অনুমোদন',
     'Sales & CRM': 'বিক্রয় ও কাস্টমার',
     'POS Terminal': 'পিওএস টার্মিনাল',
+    'E-Commerce': 'ই-কমার্স',
+    'Online Orders': 'অনলাইন অর্ডার',
+    'Storefront Marketing': 'স্টোরফ্রন্ট মার্কেটিং',
+    'E-Commerce Settings': 'ই-কমার্স সেটিংস',
+    'Sales & POS': 'বিক্রয় ও পিওএস',
     'Quotations & Estimates': 'কোটেশন ও এস্টিমেট',
     'Sales & Dispatches': 'বিক্রয় ও ডিসপ্যাচ',
     'Delivery Challans': 'ডেলিভারি চালান',
@@ -83,6 +89,7 @@ export const dictionary = {
     'Categories': 'ক্যাটাগরি',
     'Brands': 'ব্র্যান্ড',
     'Warehouses & Hubs': 'ওয়্যারহাউস ও হাব',
+    'Branches & Outlets': 'শাখা ও আউটলেট',
     'Serials & Warranties': 'সিরিয়াল ও ওয়ারেন্টি',
     'Services & Projects': 'সার্ভিস ও প্রকল্প',
     'Services & Workshop': 'সার্ভিস ও ওয়ার্কশপ',
@@ -104,6 +111,7 @@ export const dictionary = {
     'Settings & Team': 'সেটিংস ও টিম',
     'Company & Branding': 'প্রতিষ্ঠান ও ব্র্যান্ডিং',
     'Team & Roles': 'টিম ও ভূমিকা',
+    'Additional Charges': 'অতিরিক্ত চার্জ',
 
     // Super Admin Dashboard KPIs & Grid
     'Platform Super-Admin Control Plane': 'প্ল্যাটফর্ম সুপার-অ্যাডমিন কন্ট্রোল প্যানেল',
