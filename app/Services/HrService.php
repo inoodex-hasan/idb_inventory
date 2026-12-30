@@ -133,32 +133,34 @@ class HrService
     public function approveExpense(Expense $expense, int $approverId): Expense
     {
         return DB::transaction(function () use ($expense, $approverId) {
-            if ($expense->approval_status === 'approved') {
-                return $expense;
+            $lockedExpense = Expense::where('id', $expense->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedExpense->approval_status === 'approved') {
+                return $lockedExpense;
             }
 
-            $expense->update([
+            $lockedExpense->update([
                 'approval_status' => 'approved',
                 'approved_by' => $approverId,
                 'approved_at' => now(),
                 'rejection_reason' => null,
             ]);
 
-            if ($expense->financial_account_id) {
-                $account = \App\Models\FinancialAccount::where('team_id', $expense->team_id)
-                    ->find($expense->financial_account_id);
+            if ($lockedExpense->financial_account_id) {
+                $account = \App\Models\FinancialAccount::where('team_id', $lockedExpense->team_id)
+                    ->find($lockedExpense->financial_account_id);
                 if ($account) {
-                    $account->withdraw($expense->amount, [
+                    $account->withdraw($lockedExpense->amount, [
                         'reference_type' => Expense::class,
-                        'reference_id' => $expense->id,
-                        'reference_number' => $expense->expense_number,
-                        'description' => "Expense voucher #{$expense->expense_number}: {$expense->title}",
-                        'date' => $expense->expense_date,
+                        'reference_id' => $lockedExpense->id,
+                        'reference_number' => $lockedExpense->expense_number,
+                        'description' => "Expense voucher #{$lockedExpense->expense_number}: {$lockedExpense->title}",
+                        'date' => $lockedExpense->expense_date,
                     ]);
                 }
             }
 
-            return $expense;
+            return $lockedExpense;
         });
     }
 

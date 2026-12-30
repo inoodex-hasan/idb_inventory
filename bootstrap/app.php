@@ -20,5 +20,16 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        //
+        $handleDomainConflict = function (
+            \App\Exceptions\InvalidStockOperationException|\App\Exceptions\InsufficientStockException $e,
+            \Illuminate\Http\Request $request
+        ) {
+            if ($request->expectsJson() && !$request->header('X-Inertia')) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+
+            return redirect()->back()->with('warning', $e->getMessage());
+        };
+
+        $exceptions->render($handleDomainConflict);
     })->create();

@@ -80,6 +80,37 @@ class HandleInertiaRequests extends Middleware
                 'roles' => $roles,
                 'permissions' => $permissions,
             ],
+            'approvals' => function () use ($user, $permissions) {
+                if (!$user || !$user->currentTeam) {
+                    return ['can_access' => false, 'pending_count' => 0];
+                }
+
+                $isOwner = $user->ownsTeam($user->currentTeam);
+                $canPurchases = $isOwner || in_array('approve-purchases', $permissions, true);
+                $canExpenses = $isOwner || in_array('approve-expenses', $permissions, true);
+
+                if (!$canPurchases && !$canExpenses) {
+                    return ['can_access' => false, 'pending_count' => 0];
+                }
+
+                $pending = 0;
+                $teamId = $user->current_team_id;
+                if ($canPurchases) {
+                    $pending += \App\Models\PurchaseOrder::where('team_id', $teamId)
+                        ->where('approval_status', 'pending')
+                        ->count();
+                }
+                if ($canExpenses) {
+                    $pending += \App\Models\Expense::where('team_id', $teamId)
+                        ->where('approval_status', 'pending')
+                        ->count();
+                }
+
+                return [
+                    'can_access' => true,
+                    'pending_count' => $pending,
+                ];
+            },
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminPaymentController;
 use App\Http\Controllers\AdminPlanController;
+use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\BrandController;
 use App\Http\Controllers\ChartOfAccountController;
 use App\Http\Controllers\CustomerDueController;
@@ -128,6 +129,11 @@ Route::middleware([
     Route::post('/purchases/{order}/cancel', [PurchaseOrderController::class, 'cancel'])->name('purchases.cancel');
     Route::post('/purchases/{order}/close', [PurchaseOrderController::class, 'close'])->name('purchases.close');
     Route::post('/purchases/{order}/pay', [PurchaseOrderController::class, 'pay'])->name('purchases.pay');
+
+    // Centralized Approvals Hub (Purchases & Expenses)
+    Route::get('/approvals', [ApprovalController::class, 'index'])->name('approvals.index');
+    Route::post('/approvals/bulk-approve', [ApprovalController::class, 'bulkApprove'])->name('approvals.bulk-approve');
+    Route::post('/approvals/bulk-reject', [ApprovalController::class, 'bulkReject'])->name('approvals.bulk-reject');
 
     // Vendor Dues & Payables
     Route::get('/vendor-dues', [VendorDueController::class, 'index'])->name('vendor-dues.index');

@@ -306,11 +306,13 @@ class PurchaseOrderService
      */
     public function receiveItems(PurchaseOrder $order, array $receivedItems): void
     {
-        if (in_array($order->status, ['draft', 'cancelled', 'received'])) {
-            throw new InvalidStockOperationException("Cannot receive items for an order with status '{$order->status}'.");
-        }
-
         DB::transaction(function () use ($order, $receivedItems) {
+            $lockedOrder = PurchaseOrder::where('id', $order->id)->lockForUpdate()->firstOrFail();
+
+            if (in_array($lockedOrder->status, ['draft', 'cancelled', 'received'])) {
+                throw new InvalidStockOperationException("Cannot receive items for an order with status '{$lockedOrder->status}'.");
+            }
+
             foreach ($receivedItems as $receipt) {
                 $itemId = $receipt['item_id'];
                 $quantityToReceive = (float) $receipt['quantity'];
@@ -319,7 +321,7 @@ class PurchaseOrderService
                     continue;
                 }
 
-                $orderItem = PurchaseOrderItem::where('purchase_order_id', $order->id)
+                $orderItem = PurchaseOrderItem::where('purchase_order_id', $lockedOrder->id)
                     ->where('id', $itemId)
                     ->lockForUpdate()
                     ->firstOrFail();

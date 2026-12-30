@@ -400,7 +400,7 @@ class PurchaseOrderController extends Controller
         ]);
 
         if ((float) $validated['amount'] > (float) $order->due_amount) {
-            throw new \InvalidArgumentException("Payment amount exceeds outstanding payable due.");
+            return redirect()->back()->with('warning', "Payment amount exceeds outstanding payable due ({$order->due_amount}). The page has been refreshed with the latest balance.");
         }
 
         DB::transaction(function () use ($order, $service, $validated, $teamId) {

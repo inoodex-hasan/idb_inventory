@@ -106,6 +106,8 @@ const user = computed(() => page.props.auth?.user);
 const currentTeam = computed(() => page.props.auth?.team);
 const siteSettings = computed(() => page.props.site);
 const flash = computed(() => page.props.flash);
+const canAccessApprovals = computed(() => Boolean(page.props.approvals?.can_access));
+const pendingApprovalsCount = computed(() => Number(page.props.approvals?.pending_count || 0));
 const subscriptionNotice = computed(() => null);
 
 // Flash Alert Auto-Dismissal (re-triggers even on identical repeated messages)
@@ -434,6 +436,31 @@ onUnmounted(() => {
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
                             </svg>
                             <span v-show="isSidebarExpanded" class="truncate">{{ t('Dashboard') }}</span>
+                        </Link>
+
+                        <Link
+                            v-if="canAccessApprovals"
+                            :href="route('approvals.index')"
+                            :title="!isSidebarExpanded ? t('Approvals') : ''"
+                            class="relative flex items-center rounded-xl text-xs font-semibold transition-all group overflow-hidden whitespace-nowrap"
+                            :class="[
+                                isSidebarExpanded ? 'gap-3 px-3.5 py-2.5' : 'justify-center p-2.5',
+                                route().current('approvals.*') ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-100'
+                            ]"
+                        >
+                            <svg class="w-4 h-4 shrink-0" :class="pendingApprovalsCount > 0 && !route().current('approvals.*') ? 'text-amber-400' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <div v-show="isSidebarExpanded" class="flex items-center justify-between flex-1 truncate">
+                                <span class="truncate">{{ t('Approvals') }}</span>
+                                <span
+                                    v-if="pendingApprovalsCount > 0"
+                                    class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ml-2 shrink-0"
+                                    :class="route().current('approvals.*') ? 'bg-white/20 text-white' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'"
+                                >
+                                    {{ pendingApprovalsCount }}
+                                </span>
+                            </div>
                         </Link>
 
                         <!-- Sales & CRM -->
