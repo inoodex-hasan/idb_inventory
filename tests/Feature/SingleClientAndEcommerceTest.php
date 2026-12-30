@@ -97,4 +97,18 @@ class SingleClientAndEcommerceTest extends TestCase
         $this->assertStringEndsWith('.webp', $path);
         Storage::disk('public')->assertExists($path);
     }
+
+    public function test_image_service_scales_down_large_images_before_encoding(): void
+    {
+        Storage::fake('public');
+        $file = UploadedFile::fake()->image('huge.png', 2400, 1200);
+
+        $path = app(ImageService::class)->storeAsWebp($file, 'brands/1');
+
+        Storage::disk('public')->assertExists($path);
+        $size = getimagesizefromstring(Storage::disk('public')->get($path));
+        $this->assertNotFalse($size);
+        $this->assertLessThanOrEqual(1600, $size[0]);
+        $this->assertLessThanOrEqual(1600, $size[1]);
+    }
 }

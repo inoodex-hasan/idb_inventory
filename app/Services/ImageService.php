@@ -15,8 +15,14 @@ class ImageService
     /**
      * Convert an uploaded image to WebP and store it on the given disk/directory.
      */
-    public function storeAsWebp(UploadedFile $file, string $directory, string $disk = 'public', int $quality = 85): string
-    {
+    public function storeAsWebp(
+        UploadedFile $file,
+        string $directory,
+        string $disk = 'public',
+        int $quality = 85,
+        int $maxWidth = 1600,
+        int $maxHeight = 1600
+    ): string {
         $filename = Str::uuid() . '.webp';
         $path = trim($directory, '/') . '/' . $filename;
 
@@ -24,6 +30,7 @@ class ImageService
             $manager = new ImageManager(new Driver());
             $encoded = $manager
                 ->decodePath($file->getRealPath())
+                ->scaleDown(width: $maxWidth, height: $maxHeight)
                 ->encode(new WebpEncoder(quality: $quality));
 
             Storage::disk($disk)->put($path, (string) $encoded);
