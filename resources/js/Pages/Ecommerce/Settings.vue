@@ -123,7 +123,7 @@ const removeIncomplete = (item) => {
 
             <!-- Settings Form Tabs -->
             <form
-                v-if="['general', 'payments', 'couriers', 'fraud', 'guard'].includes(activeTab)"
+                v-if="['general', 'payments', 'couriers', 'fraud', 'guard', 'sms'].includes(activeTab)"
                 @submit.prevent="submit"
                 class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-5"
             >
