@@ -19,6 +19,7 @@ use App\Models\Team;
 use App\Models\Warehouse;
 use App\Services\CouponService;
 use App\Services\FlashSaleService;
+use App\Services\OrderSmsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -316,6 +317,8 @@ class StorefrontOrderController extends Controller
         $paymentUrl = null;
         if ($validated['payment_gateway'] === 'sslcommerz') {
             $paymentUrl = $this->initiateSslcommerz($order, $validated);
+        } else {
+            app(OrderSmsService::class)->sendOrderConfirmation($order);
         }
 
         return response()->json([
@@ -626,6 +629,7 @@ class StorefrontOrderController extends Controller
                     'paid_amount' => $order->total_amount,
                     'gateway_transaction_id' => $valId,
                 ]);
+                app(OrderSmsService::class)->sendOrderConfirmation($order);
             }
         }
 
@@ -667,6 +671,7 @@ class StorefrontOrderController extends Controller
                     'paid_amount' => $order->total_amount,
                     'gateway_transaction_id' => $valId,
                 ]);
+                app(OrderSmsService::class)->sendOrderConfirmation($order);
             }
         }
 

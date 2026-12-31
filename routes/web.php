@@ -9,6 +9,7 @@ use App\Http\Controllers\CustomerDueController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeliveryChallanController;
 use App\Http\Controllers\EcommerceCatalogController;
+use App\Http\Controllers\EcommerceCustomerController;
 use App\Http\Controllers\EcommerceMarketingController;
 use App\Http\Controllers\EcommerceOrderController;
 use App\Http\Controllers\EcommerceProtectionController;
@@ -286,6 +287,9 @@ Route::middleware([
     Route::post('/ecommerce/orders/{order}/courier', [EcommerceOrderController::class, 'dispatchCourier'])->name('ecommerce.orders.courier.dispatch');
     Route::get('/ecommerce/orders/{order}/courier/track', [EcommerceOrderController::class, 'trackCourier'])->name('ecommerce.orders.courier.track');
     Route::get('/ecommerce/orders/{order}/fraud-check', [EcommerceOrderController::class, 'fraudCheck'])->name('ecommerce.orders.fraud-check');
+
+    Route::get('/ecommerce/customers', [EcommerceCustomerController::class, 'index'])->name('ecommerce.customers.index');
+    Route::get('/ecommerce/customers/export', [EcommerceCustomerController::class, 'export'])->name('ecommerce.customers.export');
 
     Route::get('/ecommerce/catalog', [EcommerceCatalogController::class, 'index'])->name('ecommerce.catalog.index');
     Route::post('/ecommerce/catalog/{product}/toggle-publish', [EcommerceCatalogController::class, 'togglePublish'])->name('ecommerce.catalog.toggle-publish');

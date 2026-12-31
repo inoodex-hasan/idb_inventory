@@ -20,6 +20,7 @@ const tabs = [
     { id: 'couriers', label: 'Couriers', icon: Truck },
     { id: 'fraud', label: 'Fraud Check', icon: ShieldAlert },
     { id: 'guard', label: 'Checkout Guard', icon: ShieldCheck },
+    { id: 'sms', label: 'Order SMS', icon: MessageCircle },
     { id: 'blocked', label: `Blocked Customers (${props.blocked?.length || 0})`, icon: ShieldBan },
     { id: 'incomplete', label: `Incomplete Checkouts (${props.incompleteCheckouts?.length || 0})`, icon: ShoppingCart },
 ];
@@ -34,6 +35,11 @@ const form = useForm({
     ecommerce_store_announcement: props.settings?.ecommerce_store_announcement || '',
     checkout_guard_enabled: Boolean(props.settings?.checkout_guard_enabled ?? true),
     checkout_guard_duplicate_minutes: props.settings?.checkout_guard_duplicate_minutes ?? 10,
+    ecommerce_order_sms_enabled: Boolean(props.settings?.ecommerce_order_sms_enabled ?? false),
+    ecommerce_dispatch_sms_enabled: Boolean(props.settings?.ecommerce_dispatch_sms_enabled ?? false),
+    ecommerce_tracking_base_url: props.settings?.ecommerce_tracking_base_url || '',
+    ecommerce_order_sms_template: props.settings?.ecommerce_order_sms_template || 'Thanks {name}! Order #{order_number} confirmed. Total: {total}. Track: {tracking_code} {tracking_url}',
+    ecommerce_dispatch_sms_template: props.settings?.ecommerce_dispatch_sms_template || 'Hi {name}, your order #{order_number} has been shipped via {courier}. Tracking: {courier_tracking} {tracking_url}',
     sslcz_store_id: props.settings?.sslcz_store_id || '',
     sslcz_store_password: props.settings?.sslcz_store_password || '',
     sslcz_sandbox: Boolean(props.settings?.sslcz_sandbox ?? true),
@@ -252,6 +258,43 @@ const removeIncomplete = (item) => {
                         <input v-model="form.checkout_guard_duplicate_minutes" type="number" min="1" max="1440" class="w-full rounded-xl border-slate-300 text-sm" />
                         <p class="text-[11px] text-slate-500 mt-1">Blocks repeat orders from the same phone number within this window.</p>
                     </div>
+                </div>
+
+                <!-- Order SMS Notifications -->
+                <div v-show="activeTab === 'sms'" class="space-y-4">
+                    <h2 class="text-sm font-extrabold uppercase text-slate-800">Order &amp; Tracking SMS Notifications</h2>
+                    <p class="text-xs text-slate-500">Uses your BulkSMSBD credentials configured in <strong>Company Settings → SMS Gateway</strong>.</p>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+                            <input type="checkbox" v-model="form.ecommerce_order_sms_enabled" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                            <span class="text-xs font-bold text-slate-700">Send SMS after online order (COD / Paid)</span>
+                        </label>
+                        <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+                            <input type="checkbox" v-model="form.ecommerce_dispatch_sms_enabled" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                            <span class="text-xs font-bold text-slate-700">Send SMS when dispatched to courier</span>
+                        </label>
+                    </div>
+
+                    <div class="max-w-xl">
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Storefront Tracking Base URL (Optional)</label>
+                        <input v-model="form.ecommerce_tracking_base_url" type="url" placeholder="https://gozenith.com.bd/track-order" class="w-full rounded-xl border-slate-300 text-sm" />
+                        <p class="text-[11px] text-slate-500 mt-1">Appends <code>?code=TRK-...</code> automatically to <code>{tracking_url}</code>.</p>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Order Confirmation SMS Template</label>
+                        <textarea v-model="form.ecommerce_order_sms_template" rows="2" maxlength="500" class="w-full rounded-xl border-slate-300 text-sm"></textarea>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Courier Dispatch SMS Template</label>
+                        <textarea v-model="form.ecommerce_dispatch_sms_template" rows="2" maxlength="500" class="w-full rounded-xl border-slate-300 text-sm"></textarea>
+                    </div>
+
+                    <p class="text-[11px] text-slate-500">
+                        Available placeholders: <code>{name}</code>, <code>{order_number}</code>, <code>{tracking_code}</code>, <code>{tracking_url}</code>, <code>{total}</code>, <code>{store_name}</code>, <code>{courier}</code>, <code>{courier_tracking}</code>.
+                    </p>
                 </div>
 
                 <div class="pt-2">

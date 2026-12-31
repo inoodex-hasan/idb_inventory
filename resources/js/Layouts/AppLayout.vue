@@ -500,6 +500,15 @@ onUnmounted(() => {
                             <span v-show="isSidebarExpanded" class="truncate">{{ t('Online Orders') }}</span>
                         </Link>
                         <Link
+                            :href="route('ecommerce.customers.index')"
+                            :title="!isSidebarExpanded ? t('Online Customers') : ''"
+                            class="flex items-center rounded-xl text-xs font-semibold transition-all group overflow-hidden whitespace-nowrap"
+                            :class="[isSidebarExpanded ? 'gap-3 px-3.5 py-2.5' : 'justify-center p-2.5', route().current('ecommerce.customers.*') ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-100']"
+                        >
+                            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                            <span v-show="isSidebarExpanded" class="truncate">{{ t('Online Customers') }}</span>
+                        </Link>
+                        <Link
                             :href="route('ecommerce.marketing.index')"
                             :title="!isSidebarExpanded ? t('Storefront Marketing') : ''"
                             class="flex items-center rounded-xl text-xs font-semibold transition-all group overflow-hidden whitespace-nowrap"

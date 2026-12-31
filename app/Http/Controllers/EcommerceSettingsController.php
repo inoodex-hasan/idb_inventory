@@ -41,6 +41,11 @@ class EcommerceSettingsController extends Controller
                 'ecommerce_store_announcement' => SiteSetting::get('ecommerce_store_announcement', ''),
                 'checkout_guard_enabled' => SiteSetting::get('checkout_guard_enabled', '1') === '1',
                 'checkout_guard_duplicate_minutes' => (int) SiteSetting::get('checkout_guard_duplicate_minutes', 10),
+                'ecommerce_order_sms_enabled' => SiteSetting::get('ecommerce_order_sms_enabled', '0') === '1',
+                'ecommerce_dispatch_sms_enabled' => SiteSetting::get('ecommerce_dispatch_sms_enabled', '0') === '1',
+                'ecommerce_tracking_base_url' => (string) SiteSetting::get('ecommerce_tracking_base_url', ''),
+                'ecommerce_order_sms_template' => (string) SiteSetting::get('ecommerce_order_sms_template', \App\Services\OrderSmsService::DEFAULT_ORDER_TEMPLATE),
+                'ecommerce_dispatch_sms_template' => (string) SiteSetting::get('ecommerce_dispatch_sms_template', \App\Services\OrderSmsService::DEFAULT_DISPATCH_TEMPLATE),
                 'sslcz_store_id' => config('sslcommerz.store_id', ''),
                 'sslcz_store_password' => config('sslcommerz.store_password', ''),
                 'sslcz_sandbox' => (bool) config('sslcommerz.sandbox', true),
@@ -78,6 +83,11 @@ class EcommerceSettingsController extends Controller
             'ecommerce_store_announcement' => ['nullable', 'string', 'max:255'],
             'checkout_guard_enabled' => ['boolean'],
             'checkout_guard_duplicate_minutes' => ['nullable', 'integer', 'min:1', 'max:1440'],
+            'ecommerce_order_sms_enabled' => ['boolean'],
+            'ecommerce_dispatch_sms_enabled' => ['boolean'],
+            'ecommerce_tracking_base_url' => ['nullable', 'url', 'max:500'],
+            'ecommerce_order_sms_template' => ['nullable', 'string', 'max:500'],
+            'ecommerce_dispatch_sms_template' => ['nullable', 'string', 'max:500'],
             'sslcz_store_id' => ['nullable', 'string', 'max:255'],
             'sslcz_store_password' => ['nullable', 'string', 'max:255'],
             'sslcz_sandbox' => ['boolean'],
@@ -104,6 +114,11 @@ class EcommerceSettingsController extends Controller
         SiteSetting::set('ecommerce_store_announcement', (string) ($validated['ecommerce_store_announcement'] ?? ''));
         SiteSetting::set('checkout_guard_enabled', $request->boolean('checkout_guard_enabled') ? '1' : '0');
         SiteSetting::set('checkout_guard_duplicate_minutes', (string) ($validated['checkout_guard_duplicate_minutes'] ?? 10));
+        SiteSetting::set('ecommerce_order_sms_enabled', $request->boolean('ecommerce_order_sms_enabled') ? '1' : '0');
+        SiteSetting::set('ecommerce_dispatch_sms_enabled', $request->boolean('ecommerce_dispatch_sms_enabled') ? '1' : '0');
+        SiteSetting::set('ecommerce_tracking_base_url', (string) ($validated['ecommerce_tracking_base_url'] ?? ''));
+        SiteSetting::set('ecommerce_order_sms_template', (string) ($validated['ecommerce_order_sms_template'] ?: \App\Services\OrderSmsService::DEFAULT_ORDER_TEMPLATE));
+        SiteSetting::set('ecommerce_dispatch_sms_template', (string) ($validated['ecommerce_dispatch_sms_template'] ?: \App\Services\OrderSmsService::DEFAULT_DISPATCH_TEMPLATE));
 
         $this->setEnvValues([
             'SSLCZ_STORE_ID' => $validated['sslcz_store_id'] ?? '',

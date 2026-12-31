@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\AuthorizesEcommerce;
 use App\Models\SalesOrder;
 use App\Services\CourierService;
 use App\Services\FraudCheckService;
+use App\Services\OrderSmsService;
 use App\Services\SalesOrderService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -156,6 +157,7 @@ class EcommerceOrderController extends Controller
         ]);
 
         $result = $courier->dispatch($order, $validated['provider']);
+        app(OrderSmsService::class)->sendDispatchNotification($order->fresh());
 
         return back()->with('success', "Dispatched via {$validated['provider']} (Tracking: {$result['tracking_code']}).");
     }
@@ -228,6 +230,7 @@ class EcommerceOrderController extends Controller
         foreach ($orders as $order) {
             try {
                 $courier->dispatch($order, $validated['provider']);
+                app(OrderSmsService::class)->sendDispatchNotification($order->fresh());
                 $sent++;
             } catch (\Throwable $e) {
                 $failed++;
