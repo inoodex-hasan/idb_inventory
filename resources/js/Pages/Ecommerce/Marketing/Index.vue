@@ -336,7 +336,7 @@ const deleteFlash = (id) => router.delete(route('ecommerce.marketing.flash-sales
                     <form @submit.prevent="submitBanner" class="p-6 space-y-4">
                         <h2 class="text-base font-extrabold text-slate-900">{{ editingBannerId ? 'Edit Banner' : 'Add Banner' }}</h2>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <input v-model="bannerForm.title" type="text" placeholder="Banner Title *" required class="rounded-lg border-slate-300 text-sm" />
+                            <input v-model="bannerForm.title" type="text" placeholder="Banner Title (optional)" class="rounded-lg border-slate-300 text-sm" />
                             <input v-model="bannerForm.subtitle" type="text" placeholder="Subtitle" class="rounded-lg border-slate-300 text-sm" />
                             <input v-model="bannerForm.link_url" type="text" placeholder="Link URL (optional)" class="rounded-lg border-slate-300 text-sm" />
                             <select v-model="bannerForm.position" class="rounded-lg border-slate-300 text-sm">
@@ -387,7 +387,7 @@ const deleteFlash = (id) => router.delete(route('ecommerce.marketing.flash-sales
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             <tr v-for="b in banners" :key="b.id">
-                                <td class="px-4 py-3 font-semibold">{{ b.title }}</td>
+                                <td class="px-4 py-3 font-semibold" :class="{ 'text-slate-400 italic font-normal': !b.title }">{{ b.title || 'Untitled' }}</td>
                                 <td class="px-4 py-3 uppercase text-xs font-bold text-slate-500">{{ b.position }}</td>
                                 <td class="px-4 py-3">
                                     <span class="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase" :class="b.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'">
@@ -397,7 +397,7 @@ const deleteFlash = (id) => router.delete(route('ecommerce.marketing.flash-sales
                                 <td class="px-4 py-3">
                                     <img
                                         :src="b.image?.startsWith('http') || b.image?.startsWith('/') ? b.image : `/storage/${b.image}`"
-                                        :alt="b.title"
+                                        :alt="b.title || 'Banner'"
                                         class="w-20 h-10 object-cover rounded-lg border border-slate-200 bg-slate-50"
                                     />
                                 </td>

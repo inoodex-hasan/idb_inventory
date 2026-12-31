@@ -74,7 +74,7 @@ class EcommerceMarketingController extends Controller
     {
         $this->authorizeAdmin();
         $validated = $request->validate([
-            'title' => 'required|string|max:255',
+            'title' => 'nullable|string|max:255',
             'subtitle' => 'nullable|string|max:255',
             'image' => 'nullable|string|max:1000|required_without:image_file',
             'image_file' => 'nullable|image|max:5120|required_without:image',
@@ -90,7 +90,7 @@ class EcommerceMarketingController extends Controller
 
         StorefrontBanner::create([
             'team_id' => $teamId,
-            'title' => $validated['title'],
+            'title' => $validated['title'] ?? null,
             'subtitle' => $validated['subtitle'] ?? null,
             'image' => $imagePath,
             'link_url' => $validated['link_url'] ?? null,
@@ -108,7 +108,7 @@ class EcommerceMarketingController extends Controller
         abort_if($banner->team_id !== Auth::user()->current_team_id, 403);
 
         $validated = $request->validate([
-            'title' => 'required|string|max:255',
+            'title' => 'nullable|string|max:255',
             'subtitle' => 'nullable|string|max:255',
             'image' => 'nullable|string|max:1000',
             'image_file' => 'nullable|image|max:5120',
@@ -120,7 +120,7 @@ class EcommerceMarketingController extends Controller
 
         $teamId = Auth::user()->current_team_id;
         $updates = [
-            'title' => $validated['title'],
+            'title' => $validated['title'] ?? null,
             'subtitle' => $validated['subtitle'] ?? null,
             'link_url' => $validated['link_url'] ?? null,
             'position' => $validated['position'],
