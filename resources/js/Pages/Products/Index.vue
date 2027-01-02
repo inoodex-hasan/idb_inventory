@@ -37,6 +37,40 @@ const toggleFeatured = (prod) => {
     router.post(route('ecommerce.catalog.toggle-featured', prod.id), {}, { preserveScroll: true });
 };
 const stockFilter = ref(props.filters?.stock || 'all');
+const publishFilter = ref(props.filters?.published || 'all');
+const selectedIds = ref([]);
+const isBulkProcessing = ref(false);
+
+const allSelected = computed(() => {
+    const ids = displayedProducts.value.map(p => p.id);
+    return ids.length > 0 && ids.every(id => selectedIds.value.includes(id));
+});
+
+function toggleSelectAll() {
+    const ids = displayedProducts.value.map(p => p.id);
+    if (allSelected.value) {
+        selectedIds.value = selectedIds.value.filter(id => !ids.includes(id));
+    } else {
+        selectedIds.value = Array.from(new Set([...selectedIds.value, ...ids]));
+    }
+}
+
+function submitBulkPublish(publish) {
+    if (selectedIds.value.length === 0 || isBulkProcessing.value) return;
+    isBulkProcessing.value = true;
+    router.post(route('products.bulk-publish'), {
+        ids: selectedIds.value,
+        publish,
+    }, {
+        preserveScroll: true,
+        onSuccess: () => {
+            selectedIds.value = [];
+        },
+        onFinish: () => {
+            isBulkProcessing.value = false;
+        },
+    });
+}
 
 // Modals
 const isInspectModalOpen = ref(false);
@@ -111,6 +145,8 @@ function applyFilters() {
     if (categoryFilter.value) params.category_id = categoryFilter.value;
     if (brandFilter.value) params.brand_id = brandFilter.value;
     if (stockFilter.value && stockFilter.value !== 'all') params.stock = stockFilter.value;
+    if (publishFilter.value && publishFilter.value !== 'all') params.published = publishFilter.value;
+    selectedIds.value = [];
     router.get(route('products.index'), params, {
         preserveState: true,
         replace: true,
@@ -123,6 +159,8 @@ function resetFilters() {
     categoryFilter.value = '';
     brandFilter.value = '';
     stockFilter.value = 'all';
+    publishFilter.value = 'all';
+    selectedIds.value = [];
     router.get(route('products.index'), {}, { preserveState: false, replace: true });
 }
 
@@ -476,8 +514,33 @@ function submitImport() {
                         </button>
                     </div>
 
+                    <!-- Store Publish Status Pills -->
+                    <div class="inline-flex rounded-xl p-0.5 bg-slate-100 border border-slate-200">
+                        <button
+                            @click="publishFilter = 'all'; applyFilters()"
+                            class="px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+                            :class="publishFilter === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'"
+                        >
+                            All Store
+                        </button>
+                        <button
+                            @click="publishFilter = 'published'; applyFilters()"
+                            class="px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+                            :class="publishFilter === 'published' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'"
+                        >
+                            Published
+                        </button>
+                        <button
+                            @click="publishFilter = 'unpublished'; applyFilters()"
+                            class="px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+                            :class="publishFilter === 'unpublished' ? 'bg-slate-700 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'"
+                        >
+                            Not Published
+                        </button>
+                    </div>
+
                     <button 
-                        v-if="search || categoryFilter || brandFilter || stockFilter !== 'all'"
+                        v-if="search || categoryFilter || brandFilter || stockFilter !== 'all' || publishFilter !== 'all'"
                         @click="resetFilters"
                         class="text-indigo-600 hover:text-indigo-800 font-semibold text-xs ml-auto"
                     >
@@ -486,13 +549,57 @@ function submitImport() {
                 </div>
             </div>
 
+            <!-- Bulk Action Bar -->
+            <div
+                v-if="selectedIds.length > 0"
+                class="bg-indigo-50 border border-indigo-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+            >
+                <span class="text-xs font-bold text-indigo-900">
+                    {{ selectedIds.length }} product(s) selected
+                </span>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        :disabled="isBulkProcessing"
+                        @click="submitBulkPublish(true)"
+                        class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition disabled:opacity-50"
+                    >
+                        Publish to Store
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="isBulkProcessing"
+                        @click="submitBulkPublish(false)"
+                        class="px-3.5 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition disabled:opacity-50"
+                    >
+                        Unpublish from Store
+                    </button>
+                    <button
+                        type="button"
+                        @click="selectedIds = []"
+                        class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition"
+                    >
+                        Clear
+                    </button>
+                </div>
+            </div>
+
             <!-- Products Table -->
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
                 <div class="overflow-x-auto custom-scrollbar">
-                    <TableSkeleton v-if="isTableLoading" :rows="8" :columns="7" :show-header="true" />
-                    <table v-else class="w-full text-left text-xs min-w-[750px]">
+                    <TableSkeleton v-if="isTableLoading" :rows="8" :columns="8" :show-header="true" />
+                    <table v-else class="w-full text-left text-xs min-w-[780px]">
                         <thead>
                             <tr class="bg-slate-50/80 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
+                                <th class="py-3 px-4 w-10">
+                                    <input
+                                        type="checkbox"
+                                        :checked="allSelected"
+                                        @change="toggleSelectAll"
+                                        class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                        title="Select all on this page"
+                                    />
+                                </th>
                                 <th class="py-3 px-4 whitespace-nowrap">Product & SKU</th>
                                 <th class="py-3 px-4 whitespace-nowrap">Brand/Category</th>
                                 <th class="py-3 px-4 text-right whitespace-nowrap">Cost (COGS)</th>
@@ -505,6 +612,15 @@ function submitImport() {
                         <tbody class="divide-y divide-slate-100">
                             <template v-for="prod in displayedProducts" :key="prod.id">
                             <tr class="hover:bg-slate-50/70 transition-colors">
+                                <!-- Checkbox -->
+                                <td class="py-3.5 px-4 w-10">
+                                    <input
+                                        type="checkbox"
+                                        :value="prod.id"
+                                        v-model="selectedIds"
+                                        class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                </td>
                                 <!-- Product & SKU -->
                                 <td class="py-3.5 px-4">
                                     <div class="flex items-center gap-3">
@@ -522,6 +638,12 @@ function submitImport() {
                                                 </span>
                                                 <span v-if="prod.barcode" class="font-mono text-slate-400 text-[10px] whitespace-nowrap">
                                                     UPC: {{ prod.barcode }}
+                                                </span>
+                                                <span
+                                                    class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider whitespace-nowrap"
+                                                    :class="prod.is_published ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'"
+                                                >
+                                                    {{ prod.is_published ? 'Published' : 'Hidden' }}
                                                 </span>
                                                 <button 
                                                     v-if="prod.has_variants && prod.variants?.length" 
@@ -660,7 +782,7 @@ function submitImport() {
 
                             <!-- Expandable Product Variants Sub-Table -->
                             <tr v-if="prod.has_variants && expandedProductIds.has(prod.id)" class="bg-violet-50/30 border-b border-violet-100">
-                                <td colspan="7" class="py-3 px-6">
+                                <td colspan="8" class="py-3 px-6">
                                     <div class="space-y-2">
                                         <div class="text-[11px] font-bold text-violet-900 uppercase tracking-wider flex items-center gap-2">
                                             <span class="w-2 h-2 rounded-full bg-violet-600"></span>

@@ -81,6 +81,7 @@ Route::middleware([
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
     Route::get('/products/export', [ProductController::class, 'export'])->name('products.export');
     Route::post('/products/import', [ProductController::class, 'import'])->name('products.import');
+    Route::post('/products/bulk-publish', [ProductController::class, 'bulkPublish'])->name('products.bulk-publish');
 
     // Category aliases for backward-compatibility with quick-add modals and tests
     Route::post('/products/categories', [ProductCategoryController::class, 'store'])->name('products.categories.store');

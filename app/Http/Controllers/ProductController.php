@@ -30,6 +30,7 @@ class ProductController extends Controller
         $categoryId = $request->input('category_id');
         $brandId = $request->input('brand_id');
         $stockFilter = $request->input('stock', 'all');
+        $publishFilter = $request->input('published', 'all');
 
         $query = Product::where('team_id', $teamId)
             ->with([
@@ -46,7 +47,9 @@ class ProductController extends Controller
                 });
             })
             ->when($request->filled('category_id'), fn ($q) => $q->where('category_id', $categoryId))
-            ->when($request->filled('brand_id'), fn ($q) => $q->where('brand_id', $brandId));
+            ->when($request->filled('brand_id'), fn ($q) => $q->where('brand_id', $brandId))
+            ->when($publishFilter === 'published', fn ($q) => $q->where('products.is_published', true))
+            ->when($publishFilter === 'unpublished', fn ($q) => $q->where('products.is_published', false));
 
         $stockSub = StockLevel::selectRaw('product_id, SUM(quantity) as total_on_hand')
             ->where('team_id', $teamId)
@@ -88,8 +91,39 @@ class ProductController extends Controller
                 'category_id' => $categoryId,
                 'brand_id' => $brandId,
                 'stock' => $stockFilter,
+                'published' => $publishFilter,
             ],
         ]);
+    }
+
+    public function bulkPublish(Request $request)
+    {
+        $teamId = Auth::user()->current_team_id;
+
+        $validated = $request->validate([
+            'ids' => 'required|array|min:1|max:200',
+            'ids.*' => 'integer',
+            'publish' => 'required|boolean',
+        ]);
+
+        $publish = (bool) $validated['publish'];
+
+        $products = Product::where('team_id', $teamId)
+            ->whereIn('id', $validated['ids'])
+            ->get();
+
+        foreach ($products as $product) {
+            $updates = ['is_published' => $publish];
+            if ($publish && empty($product->slug)) {
+                $updates['slug'] = Str::slug($product->name) . '-' . $product->id;
+            }
+            $product->update($updates);
+        }
+
+        $count = $products->count();
+        $actionText = $publish ? 'published to store.' : 'unpublished from store.';
+
+        return back()->with('success', "{$count} product(s) {$actionText}");
     }
 
     public function create()
