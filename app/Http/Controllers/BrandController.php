@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\AuthorizesEcommerce;
 use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Models\Brand;
 use App\Models\Product;
@@ -15,6 +16,7 @@ use Inertia\Inertia;
 
 class BrandController extends Controller
 {
+    use AuthorizesEcommerce;
     use ResolvesPerPage;
     public function index(Request $request)
     {
@@ -74,6 +76,7 @@ class BrandController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorizeEcommerce('manage-products');
         $teamId = Auth::user()->current_team_id;
 
         $validated = $request->validate([
@@ -113,6 +116,7 @@ class BrandController extends Controller
 
     public function update(Request $request, Brand $brand)
     {
+        $this->authorizeEcommerce('manage-products');
         $teamId = Auth::user()->current_team_id;
         abort_if($brand->team_id !== $teamId, 403);
 
@@ -151,6 +155,7 @@ class BrandController extends Controller
 
     public function destroy(Brand $brand)
     {
+        $this->authorizeEcommerce('manage-products');
         $teamId = Auth::user()->current_team_id;
         abort_if($brand->team_id !== $teamId, 403);
 

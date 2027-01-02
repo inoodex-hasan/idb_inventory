@@ -216,14 +216,17 @@ class ApprovalController extends Controller
                     continue;
                 }
 
-                $order = PurchaseOrder::where('team_id', $teamId)->find($id);
-                if (!$order || $order->isApproved()) {
-                    $skippedCount++;
-                    continue;
-                }
-
                 try {
-                    DB::transaction(function () use ($order, $userId, $purchaseService) {
+                    $approved = DB::transaction(function () use ($teamId, $id, $userId, $purchaseService) {
+                        $order = PurchaseOrder::where('team_id', $teamId)
+                            ->where('id', $id)
+                            ->lockForUpdate()
+                            ->first();
+
+                        if (!$order || $order->isApproved()) {
+                            return false;
+                        }
+
                         $order->update([
                             'approval_status' => 'approved',
                             'approved_by' => $userId,
@@ -234,8 +237,14 @@ class ApprovalController extends Controller
                         if ($order->status === 'draft') {
                             $purchaseService->markAsOrdered($order);
                         }
+
+                        return true;
                     });
-                    $approvedCount++;
+                    if ($approved) {
+                        $approvedCount++;
+                    } else {
+                        $skippedCount++;
+                    }
                 } catch (\Throwable $e) {
                     Log::warning('Bulk purchase approval failed', ['id' => $id, 'error' => $e->getMessage()]);
                     $failedCount++;
@@ -308,38 +317,54 @@ class ApprovalController extends Controller
                     continue;
                 }
 
-                $order = PurchaseOrder::where('team_id', $teamId)->find($id);
-                if (!$order || $order->approval_status !== 'pending') {
-                    $skippedCount++;
-                    continue;
-                }
+                $rejected = DB::transaction(function () use ($teamId, $id, $userId, $reason) {
+                    $order = PurchaseOrder::where('team_id', $teamId)
+                        ->where('id', $id)
+                        ->lockForUpdate()
+                        ->first();
 
-                $order->update([
-                    'approval_status' => 'rejected',
-                    'approved_by' => $userId,
-                    'approved_at' => now(),
-                    'rejection_reason' => $reason,
-                ]);
-                $rejectedCount++;
+                    if (!$order || $order->approval_status !== 'pending') {
+                        return false;
+                    }
+
+                    $order->update([
+                        'approval_status' => 'rejected',
+                        'approved_by' => $userId,
+                        'approved_at' => now(),
+                        'rejection_reason' => $reason,
+                    ]);
+
+                    return true;
+                });
+
+                $rejected ? $rejectedCount++ : $skippedCount++;
             } elseif ($type === 'expense') {
                 if (!$canExpenses) {
                     $skippedCount++;
                     continue;
                 }
 
-                $expense = Expense::where('team_id', $teamId)->find($id);
-                if (!$expense || $expense->approval_status !== 'pending') {
-                    $skippedCount++;
-                    continue;
-                }
+                $rejected = DB::transaction(function () use ($teamId, $id, $userId, $reason) {
+                    $expense = Expense::where('team_id', $teamId)
+                        ->where('id', $id)
+                        ->lockForUpdate()
+                        ->first();
 
-                $expense->update([
-                    'approval_status' => 'rejected',
-                    'approved_by' => $userId,
-                    'approved_at' => now(),
-                    'rejection_reason' => $reason,
-                ]);
-                $rejectedCount++;
+                    if (!$expense || $expense->approval_status !== 'pending') {
+                        return false;
+                    }
+
+                    $expense->update([
+                        'approval_status' => 'rejected',
+                        'approved_by' => $userId,
+                        'approved_at' => now(),
+                        'rejection_reason' => $reason,
+                    ]);
+
+                    return true;
+                });
+
+                $rejected ? $rejectedCount++ : $skippedCount++;
             }
         }
 

@@ -127,4 +127,32 @@ class ProductBulkPublishTest extends TestCase
         $this->assertFalse($p1->fresh()->is_published);
         $this->assertFalse($p2->fresh()->is_published);
     }
+
+    public function test_unauthorized_user_cannot_bulk_publish(): void
+    {
+        $owner = User::factory()->withPersonalTeam()->create();
+        $team = $owner->currentTeam;
+        $staff = User::factory()->create(['current_team_id' => $team->id]);
+        $team->users()->attach($staff->id, ['role' => 'editor']);
+
+        $product = Product::create([
+            'team_id' => $team->id,
+            'name' => 'Protected Product',
+            'sku' => 'PROT-1',
+            'unit' => 'pcs',
+            'cost_price' => 50,
+            'unit_price' => 100,
+            'is_active' => true,
+            'is_published' => false,
+        ]);
+
+        $this->actingAs($staff)
+            ->post(route('products.bulk-publish'), [
+                'ids' => [$product->id],
+                'publish' => true,
+            ])
+            ->assertForbidden();
+
+        $this->assertFalse($product->fresh()->is_published);
+    }
 }

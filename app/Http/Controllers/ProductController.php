@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\ProductsExport;
+use App\Http\Controllers\Concerns\AuthorizesEcommerce;
 use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Models\Brand;
 use App\Models\Product;
@@ -23,6 +24,7 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class ProductController extends Controller
 {
+    use AuthorizesEcommerce;
     use ResolvesPerPage;
     public function index(Request $request)
     {
@@ -101,6 +103,7 @@ class ProductController extends Controller
 
     public function bulkPublish(Request $request)
     {
+        $this->authorizeEcommerce('manage-products');
         $teamId = Auth::user()->current_team_id;
 
         $validated = $request->validate([
@@ -110,20 +113,31 @@ class ProductController extends Controller
         ]);
 
         $publish = (bool) $validated['publish'];
+        $baseQuery = Product::where('team_id', $teamId)->whereIn('id', $validated['ids']);
 
-        $products = Product::where('team_id', $teamId)
-            ->whereIn('id', $validated['ids'])
-            ->get();
+        if (!$publish) {
+            $count = (clone $baseQuery)->update(['is_published' => false]);
+        } else {
+            $count = (clone $baseQuery)
+                ->whereNotNull('slug')
+                ->where('slug', '!=', '')
+                ->update(['is_published' => true]);
 
-        foreach ($products as $product) {
-            $updates = ['is_published' => $publish];
-            if ($publish && empty($product->slug)) {
-                $updates['slug'] = Str::slug($product->name) . '-' . $product->id;
+            $missingSlugProducts = (clone $baseQuery)
+                ->where(function ($q) {
+                    $q->whereNull('slug')->orWhere('slug', '');
+                })
+                ->get(['id', 'name', 'slug']);
+
+            foreach ($missingSlugProducts as $product) {
+                $product->update([
+                    'is_published' => true,
+                    'slug' => Str::slug($product->name) . '-' . $product->id,
+                ]);
+                $count++;
             }
-            $product->update($updates);
         }
 
-        $count = $products->count();
         $actionText = $publish ? 'published to store.' : 'unpublished from store.';
 
         return back()->with('success', "{$count} product(s) {$actionText}");

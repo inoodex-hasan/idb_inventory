@@ -86,14 +86,43 @@ class CourierWebhookTest extends TestCase
         config(['courier.webhook_secret' => 'top-secret']);
         $order = $this->seedOrder();
 
-        $this->postJson('/api/v1/webhooks/courier/steadfast?secret=top-secret', [
-            'consignment_id' => 'CID-123',
-            'status' => 'returned',
-        ])->assertOk();
+        $this->withHeader('X-Webhook-Secret', 'top-secret')
+            ->postJson('/api/v1/webhooks/courier/steadfast', [
+                'consignment_id' => 'CID-123',
+                'status' => 'returned',
+            ])->assertOk();
 
         $order->refresh();
         $this->assertSame('dispatched', $order->status);
         $this->assertSame('returned', $order->courier_status);
         $this->assertStringContainsString('returned', (string) $order->notes);
+    }
+
+    public function test_webhook_rejects_query_string_secret(): void
+    {
+        config(['courier.webhook_secret' => 'top-secret']);
+        $this->seedOrder();
+
+        $this->postJson('/api/v1/webhooks/courier/steadfast?secret=top-secret', [
+            'consignment_id' => 'CID-123',
+            'status' => 'delivered',
+        ])->assertStatus(401);
+    }
+
+    public function test_delivered_webhook_does_not_reopen_cancelled_order(): void
+    {
+        config(['courier.webhook_secret' => 'top-secret']);
+        $order = $this->seedOrder();
+        $order->update(['status' => 'cancelled']);
+
+        $this->withHeader('X-Webhook-Secret', 'top-secret')
+            ->postJson('/api/v1/webhooks/courier/steadfast', [
+                'consignment_id' => 'CID-123',
+                'status' => 'delivered',
+            ])->assertOk();
+
+        $order->refresh();
+        $this->assertSame('cancelled', $order->status);
+        $this->assertNotSame('paid', $order->payment_status);
     }
 }

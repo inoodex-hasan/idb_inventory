@@ -271,8 +271,30 @@ class ExpenseController extends Controller
         $teamId = $this->resolveTeamId();
         abort_if($expense->team_id !== $teamId, 403);
 
+        if ($expense->isApproved()) {
+            abort_unless($this->canApproveExpenses(), 403, 'You do not have permission to delete approved expenses.');
+        }
+
         $num = $expense->expense_number;
-        $expense->delete();
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($expense, $teamId) {
+            $locked = Expense::where('team_id', $teamId)->where('id', $expense->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->isApproved() && $locked->financial_account_id) {
+                $account = FinancialAccount::where('team_id', $teamId)->find($locked->financial_account_id);
+                if ($account) {
+                    $account->deposit((float) $locked->amount, [
+                        'date' => now()->toDateString(),
+                        'reference_type' => Expense::class,
+                        'reference_id' => $locked->id,
+                        'reference_number' => $locked->expense_number,
+                        'description' => "Reversal for deleted Expense #{$locked->expense_number}: {$locked->title}",
+                    ]);
+                }
+            }
+
+            $locked->delete();
+        });
 
         return back()->with('success', "Expense {$num} deleted.");
     }

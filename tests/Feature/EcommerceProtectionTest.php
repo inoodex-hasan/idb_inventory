@@ -57,7 +57,13 @@ class EcommerceProtectionTest extends TestCase
     {
         [$user, $team, $product] = $this->seedStorefrontProduct();
 
+        $this->postJson('/api/v1/store/checkout-draft', [
+            'customer_name' => 'Rahim',
+            'customer_phone' => '01711112222',
+        ])->assertStatus(422)->assertJsonValidationErrors(['session_key']);
+
         $response = $this->postJson('/api/v1/store/checkout-draft', [
+            'session_key' => 'sess-abc-123',
             'customer_name' => 'Rahim',
             'customer_phone' => '01711112222',
             'cart_total' => 500,
@@ -67,9 +73,29 @@ class EcommerceProtectionTest extends TestCase
         $response->assertOk()->assertJson(['status' => 'saved']);
         $this->assertDatabaseHas('incomplete_checkouts', [
             'team_id' => $team->id,
+            'session_key' => 'sess-abc-123',
             'customer_phone' => '01711112222',
             'status' => 'pending',
         ]);
+
+        // Unpublished / cross-tenant product_id must be rejected
+        $otherOwner = User::factory()->withPersonalTeam()->create();
+        $foreignProduct = Product::create([
+            'team_id' => $otherOwner->currentTeam->id,
+            'name' => 'Foreign Store Item',
+            'sku' => 'FOR-DRAFT-1',
+            'unit' => 'pcs',
+            'cost_price' => 50,
+            'unit_price' => 100,
+            'is_active' => true,
+            'is_published' => true,
+        ]);
+
+        $this->postJson('/api/v1/store/checkout-draft', [
+            'session_key' => 'sess-abc-123',
+            'customer_phone' => '01711112222',
+            'items' => [['product_id' => $foreignProduct->id, 'quantity' => 1]],
+        ])->assertStatus(422)->assertJsonValidationErrors(['items.0.product_id']);
     }
 
     public function test_blocked_customer_cannot_place_order(): void

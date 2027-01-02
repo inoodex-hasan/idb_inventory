@@ -47,20 +47,29 @@ class EcommerceSettingsController extends Controller
                 'ecommerce_order_sms_template' => (string) SiteSetting::get('ecommerce_order_sms_template', \App\Services\OrderSmsService::DEFAULT_ORDER_TEMPLATE),
                 'ecommerce_dispatch_sms_template' => (string) SiteSetting::get('ecommerce_dispatch_sms_template', \App\Services\OrderSmsService::DEFAULT_DISPATCH_TEMPLATE),
                 'sslcz_store_id' => config('sslcommerz.store_id', ''),
-                'sslcz_store_password' => config('sslcommerz.store_password', ''),
+                'sslcz_store_password' => '',
                 'sslcz_sandbox' => (bool) config('sslcommerz.sandbox', true),
                 'sslcz_frontend_url' => config('sslcommerz.frontend_url', 'http://localhost:3000'),
                 'steadfast_api_key' => config('courier.steadfast.api_key', ''),
-                'steadfast_secret_key' => config('courier.steadfast.secret_key', ''),
+                'steadfast_secret_key' => '',
                 'pathao_client_id' => config('courier.pathao.client_id', ''),
-                'pathao_client_secret' => config('courier.pathao.client_secret', ''),
+                'pathao_client_secret' => '',
                 'pathao_username' => config('courier.pathao.username', ''),
-                'pathao_password' => config('courier.pathao.password', ''),
+                'pathao_password' => '',
                 'pathao_store_id' => config('courier.pathao.store_id', ''),
-                'redx_access_token' => config('courier.redx.access_token', ''),
+                'redx_access_token' => '',
                 'fraud_check_api_url' => config('courier.fraud_check.api_url', 'https://bdcourier.com/api/courier-check'),
-                'fraud_check_api_key' => config('courier.fraud_check.api_key', ''),
-                'courier_webhook_secret' => config('courier.webhook_secret', ''),
+                'fraud_check_api_key' => '',
+                'courier_webhook_secret' => '',
+                'configured_secrets' => [
+                    'sslcz_store_password' => !empty(config('sslcommerz.store_password')),
+                    'steadfast_secret_key' => !empty(config('courier.steadfast.secret_key')),
+                    'pathao_client_secret' => !empty(config('courier.pathao.client_secret')),
+                    'pathao_password' => !empty(config('courier.pathao.password')),
+                    'redx_access_token' => !empty(config('courier.redx.access_token')),
+                    'fraud_check_api_key' => !empty(config('courier.fraud_check.api_key')),
+                    'courier_webhook_secret' => !empty(config('courier.webhook_secret')),
+                ],
             ],
             'blocked' => BlockedCustomer::where('team_id', $teamId)->latest('id')->limit(50)->get(),
             'incompleteCheckouts' => IncompleteCheckout::where('team_id', $teamId)->latest('id')->limit(50)->get(),
@@ -120,23 +129,34 @@ class EcommerceSettingsController extends Controller
         SiteSetting::set('ecommerce_order_sms_template', (string) ($validated['ecommerce_order_sms_template'] ?: \App\Services\OrderSmsService::DEFAULT_ORDER_TEMPLATE));
         SiteSetting::set('ecommerce_dispatch_sms_template', (string) ($validated['ecommerce_dispatch_sms_template'] ?: \App\Services\OrderSmsService::DEFAULT_DISPATCH_TEMPLATE));
 
-        $this->setEnvValues([
+        $envUpdates = [
             'SSLCZ_STORE_ID' => $validated['sslcz_store_id'] ?? '',
-            'SSLCZ_STORE_PASSWORD' => $validated['sslcz_store_password'] ?? '',
             'SSLCZ_SANDBOX' => $request->boolean('sslcz_sandbox') ? 'true' : 'false',
             'SSLCZ_FRONTEND_URL' => $validated['sslcz_frontend_url'] ?? 'http://localhost:3000',
             'STEADFAST_API_KEY' => $validated['steadfast_api_key'] ?? '',
-            'STEADFAST_SECRET_KEY' => $validated['steadfast_secret_key'] ?? '',
             'PATHAO_CLIENT_ID' => $validated['pathao_client_id'] ?? '',
-            'PATHAO_CLIENT_SECRET' => $validated['pathao_client_secret'] ?? '',
             'PATHAO_USERNAME' => $validated['pathao_username'] ?? '',
-            'PATHAO_PASSWORD' => $validated['pathao_password'] ?? '',
             'PATHAO_STORE_ID' => $validated['pathao_store_id'] ?? '',
-            'REDX_ACCESS_TOKEN' => $validated['redx_access_token'] ?? '',
             'FRAUD_CHECK_API_URL' => $validated['fraud_check_api_url'] ?? 'https://bdcourier.com/api/courier-check',
+        ];
+
+        // Only overwrite secrets when a new non-empty value is submitted
+        $secretMap = [
+            'SSLCZ_STORE_PASSWORD' => $validated['sslcz_store_password'] ?? '',
+            'STEADFAST_SECRET_KEY' => $validated['steadfast_secret_key'] ?? '',
+            'PATHAO_CLIENT_SECRET' => $validated['pathao_client_secret'] ?? '',
+            'PATHAO_PASSWORD' => $validated['pathao_password'] ?? '',
+            'REDX_ACCESS_TOKEN' => $validated['redx_access_token'] ?? '',
             'FRAUD_CHECK_API_KEY' => $validated['fraud_check_api_key'] ?? '',
             'COURIER_WEBHOOK_SECRET' => $validated['courier_webhook_secret'] ?? '',
-        ]);
+        ];
+        foreach ($secretMap as $envKey => $secretValue) {
+            if ($secretValue !== '') {
+                $envUpdates[$envKey] = $secretValue;
+            }
+        }
+
+        $this->setEnvValues($envUpdates);
 
         Cache::forget('site_settings_shared_payload');
         Artisan::call('config:clear');

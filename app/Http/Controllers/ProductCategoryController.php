@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\AuthorizesEcommerce;
 use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Models\Product;
 use App\Models\ProductCategory;
@@ -14,6 +15,7 @@ use Inertia\Inertia;
 
 class ProductCategoryController extends Controller
 {
+    use AuthorizesEcommerce;
     use ResolvesPerPage;
     public function index(Request $request)
     {
@@ -75,6 +77,7 @@ class ProductCategoryController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorizeEcommerce('manage-products');
         $teamId = Auth::user()->current_team_id;
 
         $validated = $request->validate([
@@ -116,6 +119,7 @@ class ProductCategoryController extends Controller
 
     public function update(Request $request, ProductCategory $category)
     {
+        $this->authorizeEcommerce('manage-products');
         $teamId = Auth::user()->current_team_id;
         abort_if($category->team_id !== $teamId, 403);
 
@@ -168,6 +172,7 @@ class ProductCategoryController extends Controller
 
     public function destroy(ProductCategory $category)
     {
+        $this->authorizeEcommerce('manage-products');
         $teamId = Auth::user()->current_team_id;
         abort_if($category->team_id !== $teamId, 403);
 

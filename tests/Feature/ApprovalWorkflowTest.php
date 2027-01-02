@@ -340,4 +340,32 @@ class ApprovalWorkflowTest extends TestCase
         $this->assertSame('approved', $expense->approval_status);
         $this->assertEquals(9850, (float) $ctx['account']->fresh()->current_balance);
     }
+
+    public function test_deleting_approved_expense_requires_permission_and_reverses_balance(): void
+    {
+        $ctx = $this->createWorkspace();
+
+        $this->actingAs($ctx['owner'])->post(route('expenses.store'), [
+            'title' => 'Approved Repair',
+            'amount' => 500,
+            'financial_account_id' => $ctx['account']->id,
+            'expense_date' => now()->toDateString(),
+        ])->assertSessionHas('success');
+
+        $expense = Expense::where('team_id', $ctx['team']->id)->latest('id')->firstOrFail();
+        $this->assertEquals(9500, (float) $ctx['account']->fresh()->current_balance);
+
+        // Unauthorized staff cannot delete an approved expense
+        $this->actingAs($ctx['staff'])
+            ->delete(route('expenses.destroy', $expense->id))
+            ->assertForbidden();
+        $this->assertDatabaseHas('expenses', ['id' => $expense->id]);
+
+        // Owner deletes approved expense and balance is restored
+        $this->actingAs($ctx['owner'])
+            ->delete(route('expenses.destroy', $expense->id))
+            ->assertSessionHas('success');
+        $this->assertDatabaseMissing('expenses', ['id' => $expense->id]);
+        $this->assertEquals(10000, (float) $ctx['account']->fresh()->current_balance);
+    }
 }

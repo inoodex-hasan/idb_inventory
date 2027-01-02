@@ -125,7 +125,7 @@ class EcommerceCustomerController extends Controller
         $search = trim((string) $request->input('search', ''));
         $sort = $request->input('sort', 'orders');
 
-        $rows = $this->buildQuery($teamId, $search, $sort)->get();
+        $rows = $this->buildQuery($teamId, $search, $sort)->limit(1000)->get();
         $filename = 'online-customers-' . now()->format('Y-m-d') . '.pdf';
 
         $marginTop = $team?->report_bg_path ? ($team->report_margin_top ?? 42) : 12;

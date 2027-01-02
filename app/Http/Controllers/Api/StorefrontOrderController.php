@@ -47,8 +47,10 @@ class StorefrontOrderController extends Controller
 
     public function saveDraft(Request $request): JsonResponse
     {
+        $teamId = $this->teamId();
+
         $validated = $request->validate([
-            'session_key' => 'nullable|string|max:100',
+            'session_key' => 'required|string|max:100',
             'customer_name' => 'nullable|string|max:255',
             'customer_phone' => 'required|string|max:30',
             'customer_email' => 'nullable|email|max:255',
@@ -57,23 +59,26 @@ class StorefrontOrderController extends Controller
             'shipping_address.city' => 'nullable|string|max:100',
             'shipping_address.postal_code' => 'nullable|string|max:30',
             'items' => 'nullable|array|max:50',
-            'items.*.product_id' => 'required_with:items|integer|exists:products,id',
+            'items.*.product_id' => [
+                'required_with:items',
+                'integer',
+                \Illuminate\Validation\Rule::exists('products', 'id')
+                    ->where('team_id', $teamId)
+                    ->where('is_published', true)
+                    ->whereNull('deleted_at'),
+            ],
             'items.*.quantity' => 'required_with:items|integer|min:1|max:999',
             'cart_total' => 'nullable|numeric|min:0',
         ]);
 
-        $teamId = $this->teamId();
         $lookup = [
             'team_id' => $teamId,
+            'session_key' => $validated['session_key'],
             'customer_phone' => $validated['customer_phone'],
             'status' => 'pending',
         ];
-        if (!empty($validated['session_key'])) {
-            $lookup['session_key'] = $validated['session_key'];
-        }
 
         $attributes = array_filter([
-            'session_key' => $validated['session_key'] ?? null,
             'customer_name' => $validated['customer_name'] ?? null,
             'customer_email' => $validated['customer_email'] ?? null,
             'shipping_address' => $validated['shipping_address'] ?? null,
@@ -613,66 +618,78 @@ class StorefrontOrderController extends Controller
             && $tranId === $expectedTranId;
     }
 
-    public function sslcommerzSuccess(Request $request): RedirectResponse
+    private function finalizeSslcommerzPayment(string $tranId, string $valId): void
     {
-        $tranId = $request->input('tran_id');
-        $valId = (string) $request->input('val_id', '');
+        $order = SalesOrder::withoutGlobalScopes()
+            ->where('order_tracking_code', $tranId)
+            ->first();
 
-        if ($tranId && $valId) {
-            $order = SalesOrder::withoutGlobalScopes()
-                ->where('order_tracking_code', $tranId)
+        if (!$order || $order->payment_status === 'paid') {
+            return;
+        }
+
+        if (!$this->validateSslcommerzTransaction($valId, (float) $order->total_amount, (string) $order->order_tracking_code)) {
+            return;
+        }
+
+        DB::transaction(function () use ($order, $valId) {
+            $locked = SalesOrder::withoutGlobalScopes()
+                ->where('id', $order->id)
+                ->lockForUpdate()
                 ->first();
 
-            if ($order && $order->payment_status !== 'paid' && $this->validateSslcommerzTransaction($valId, (float) $order->total_amount, (string) $order->order_tracking_code)) {
-                $order->update([
-                    'payment_status' => 'paid',
-                    'paid_amount' => $order->total_amount,
-                    'gateway_transaction_id' => $valId,
-                ]);
-                app(OrderSmsService::class)->sendOrderConfirmation($order);
+            if (!$locked || $locked->payment_status === 'paid') {
+                return;
             }
+
+            $locked->update([
+                'payment_status' => 'paid',
+                'paid_amount' => $locked->total_amount,
+                'gateway_transaction_id' => $valId,
+            ]);
+
+            DB::afterCommit(fn () => app(OrderSmsService::class)->sendOrderConfirmation($locked));
+        });
+    }
+
+    public function sslcommerzSuccess(Request $request): RedirectResponse
+    {
+        $tranId = (string) $request->input('tran_id', '');
+        $valId = (string) $request->input('val_id', '');
+
+        if ($tranId !== '' && $valId !== '') {
+            $this->finalizeSslcommerzPayment($tranId, $valId);
         }
 
         $frontend = rtrim((string) config('sslcommerz.frontend_url'), '/');
 
-        return redirect()->away("{$frontend}/track-order?code={$tranId}&payment=success");
+        return redirect()->away("{$frontend}/track-order?" . http_build_query(['code' => $tranId, 'payment' => 'success']));
     }
 
     public function sslcommerzFail(Request $request): RedirectResponse
     {
-        $tranId = $request->input('tran_id');
+        $tranId = (string) $request->input('tran_id', '');
         $frontend = rtrim((string) config('sslcommerz.frontend_url'), '/');
 
-        return redirect()->away("{$frontend}/track-order?code={$tranId}&payment=failed");
+        return redirect()->away("{$frontend}/track-order?" . http_build_query(['code' => $tranId, 'payment' => 'failed']));
     }
 
     public function sslcommerzCancel(Request $request): RedirectResponse
     {
-        $tranId = $request->input('tran_id');
+        $tranId = (string) $request->input('tran_id', '');
         $frontend = rtrim((string) config('sslcommerz.frontend_url'), '/');
 
-        return redirect()->away("{$frontend}/track-order?code={$tranId}&payment=cancelled");
+        return redirect()->away("{$frontend}/track-order?" . http_build_query(['code' => $tranId, 'payment' => 'cancelled']));
     }
 
     public function sslcommerzIpn(Request $request): JsonResponse
     {
-        $tranId = $request->input('tran_id');
+        $tranId = (string) $request->input('tran_id', '');
         $valId = (string) $request->input('val_id', '');
         $status = $request->input('status');
 
-        if ($tranId && $valId && in_array($status, ['VALID', 'VALIDATED'], true)) {
-            $order = SalesOrder::withoutGlobalScopes()
-                ->where('order_tracking_code', $tranId)
-                ->first();
-
-            if ($order && $order->payment_status !== 'paid' && $this->validateSslcommerzTransaction($valId, (float) $order->total_amount, (string) $order->order_tracking_code)) {
-                $order->update([
-                    'payment_status' => 'paid',
-                    'paid_amount' => $order->total_amount,
-                    'gateway_transaction_id' => $valId,
-                ]);
-                app(OrderSmsService::class)->sendOrderConfirmation($order);
-            }
+        if ($tranId !== '' && $valId !== '' && in_array($status, ['VALID', 'VALIDATED'], true)) {
+            $this->finalizeSslcommerzPayment($tranId, $valId);
         }
 
         return response()->json(['status' => 'ok']);

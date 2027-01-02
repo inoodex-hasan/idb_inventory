@@ -24,6 +24,20 @@
     </style>
 </head>
 <body>
+    @if(!$team?->report_bg_path)
+        <div style="margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #cbd5e1;">
+            <table style="width: 100%; border-collapse: collapse;">
+                <tr>
+                    <td style="font-size: 14px; font-weight: bold; color: #0f172a;">{{ $storeName }}</td>
+                    <td style="text-align: right; font-size: 11px; font-weight: bold; color: #334155;">Online Customers Report</td>
+                </tr>
+                <tr>
+                    <td style="font-size: 9px; color: #64748b;">Total Customers: {{ $customers->count() }}</td>
+                    <td style="text-align: right; font-size: 9px; color: #64748b;">Generated: {{ now()->format('d M Y, h:i A') }}</td>
+                </tr>
+            </table>
+        </div>
+    @endif
     <table class="data">
         <thead>
             <tr>

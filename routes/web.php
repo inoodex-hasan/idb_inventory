@@ -1,7 +1,5 @@
 <?php
 
-use App\Http\Controllers\AdminPaymentController;
-use App\Http\Controllers\AdminPlanController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\BrandController;
 use App\Http\Controllers\ChartOfAccountController;
@@ -31,20 +29,15 @@ use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\SalesOrderController;
 use App\Http\Controllers\ServiceTicketController;
-use App\Http\Controllers\SuperAdminController;
 use App\Http\Controllers\TeamMemberController;
 use App\Http\Controllers\TenantSettingsController;
-use App\Http\Controllers\TenantSubscriptionController;
 use App\Http\Controllers\VendorController;
 use App\Http\Controllers\VendorDueController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\UserProfileController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WarrantyController;
-use App\Http\Controllers\SslCommerzPaymentController;
-use App\Http\Controllers\LegalPageController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
-use App\Http\Controllers\Auth\PreVerificationRegistrationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
