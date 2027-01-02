@@ -546,12 +546,10 @@ function submitImport() {
                     <button 
                         v-if="search || categoryFilter || brandFilter || stockFilter !== 'all' || publishFilter !== 'all'"
                         @click="resetFilters"
-                        class="text-indigo-600 hover:text-indigo-800 font-semibold text-xs"
+                        class="text-indigo-600 hover:text-indigo-800 font-semibold text-xs ml-auto"
                     >
                         Reset Filters
                     </button>
-
-                    <PerPageSelect v-model="perPage" @change="applyFilters" class="ml-auto" />
                 </div>
             </div>
 
@@ -846,11 +844,12 @@ function submitImport() {
                 </div>
 
                 <!-- Pagination -->
-                <div v-if="products.links && products.links.length > 3" class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-                    <span class="text-xs text-slate-500">
-                        Showing {{ products.from }} to {{ products.to }} of {{ products.total }} items
-                    </span>
-                    <div class="flex items-center gap-1">
+                <div v-if="products.total > 0" class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 text-xs text-slate-500">
+                        <PerPageSelect v-model="perPage" @change="applyFilters" />
+                        <span>Showing {{ products.from || 0 }} to {{ products.to || 0 }} of {{ products.total }} items</span>
+                    </div>
+                    <div v-if="products.links && products.links.length > 3" class="flex items-center gap-1">
                         <Link 
                             v-for="(link, i) in products.links" 
                             :key="i"

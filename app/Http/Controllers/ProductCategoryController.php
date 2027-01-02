@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use Illuminate\Http\Request;
@@ -13,6 +14,7 @@ use Inertia\Inertia;
 
 class ProductCategoryController extends Controller
 {
+    use ResolvesPerPage;
     public function index(Request $request)
     {
         $teamId = Auth::user()->current_team_id;
@@ -45,9 +47,7 @@ class ProductCategoryController extends Controller
             }
         }
 
-        $categories = $query->orderBy('name', 'asc')
-            ->paginate(15)
-            ->withQueryString();
+        $categories = $this->paginateWithPerPage($query->orderBy('name', 'asc'), $request, 15);
 
         $metrics = [
             'total_categories' => ProductCategory::where('team_id', $teamId)->count(),
@@ -68,6 +68,7 @@ class ProductCategoryController extends Controller
             'filters' => [
                 'search' => $search,
                 'parent_id' => $parentIdFilter ?? '',
+                'per_page' => (string) $this->resolvePerPage($request, 15),
             ],
         ]);
     }

@@ -119,8 +119,6 @@ const exportPdfUrl = computed(() => {
                         <option value="recent">Most Recent Order</option>
                     </select>
 
-                    <PerPageSelect v-model="perPage" @change="applyFilters" />
-
                     <button
                         v-if="search || sort !== 'orders'"
                         type="button"
@@ -223,11 +221,12 @@ const exportPdfUrl = computed(() => {
                 </div>
 
                 <!-- Pagination -->
-                <div v-if="customers.links && customers.links.length > 3" class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs">
-                    <span class="text-slate-500">
-                        Showing {{ customers.from }} to {{ customers.to }} of {{ customers.total }} customers
-                    </span>
-                    <div class="flex items-center gap-1">
+                <div v-if="customers.total > 0" class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+                    <div class="flex items-center gap-3 text-slate-500">
+                        <PerPageSelect v-model="perPage" @change="applyFilters" />
+                        <span>Showing {{ customers.from || 0 }} to {{ customers.to || 0 }} of {{ customers.total }} customers</span>
+                    </div>
+                    <div v-if="customers.links && customers.links.length > 3" class="flex items-center gap-1">
                         <Link
                             v-for="(link, i) in customers.links"
                             :key="i"

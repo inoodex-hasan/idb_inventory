@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Models\Brand;
 use App\Models\Product;
 use Illuminate\Http\Request;
@@ -14,6 +15,7 @@ use Inertia\Inertia;
 
 class BrandController extends Controller
 {
+    use ResolvesPerPage;
     public function index(Request $request)
     {
         $teamId = Auth::user()->current_team_id;
@@ -32,9 +34,7 @@ class BrandController extends Controller
             });
         }
 
-        $brands = $query->orderBy('name', 'asc')
-            ->paginate(15)
-            ->withQueryString();
+        $brands = $this->paginateWithPerPage($query->orderBy('name', 'asc'), $request, 15);
 
         $topBrandStats = DB::table('products')
             ->select('brand_id', DB::raw('COUNT(*) as products_count'))
@@ -67,6 +67,7 @@ class BrandController extends Controller
             'metrics' => $metrics,
             'filters' => [
                 'search' => $search,
+                'per_page' => (string) $this->resolvePerPage($request, 15),
             ],
         ]);
     }

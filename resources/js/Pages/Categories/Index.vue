@@ -6,6 +6,7 @@ import Modal from '@/Components/Modal.vue';
 import ActionDropdown from '@/Components/ActionDropdown.vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import LoadingSpinner from '@/Components/LoadingSpinner.vue';
+import PerPageSelect from '@/Components/PerPageSelect.vue';
 
 const props = defineProps({
     categories: Object,
@@ -16,6 +17,7 @@ const props = defineProps({
 
 const search = ref(props.filters?.search || '');
 const parentFilter = ref(props.filters?.parent_id || '');
+const perPage = ref(String(props.filters?.per_page || '15'));
 const isModalOpen = ref(false);
 const editingCategory = ref(null);
 const deletingCategory = ref(null);
@@ -51,6 +53,7 @@ function handleSearch() {
     router.get(route('categories.index'), {
         search: search.value || undefined,
         parent_id: parentFilter.value || undefined,
+        per_page: perPage.value !== '15' ? perPage.value : undefined,
     }, {
         preserveState: true,
         replace: true,
@@ -60,6 +63,7 @@ function handleSearch() {
 function clearFilters() {
     search.value = '';
     parentFilter.value = '';
+    perPage.value = '15';
     router.get(route('categories.index'), {}, { preserveState: false, replace: true });
 }
 
@@ -352,11 +356,12 @@ const availableParentOptions = computed(() => {
                 </div>
 
                 <!-- Pagination -->
-                <div v-if="categories.links && categories.links.length > 3" class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-                    <span class="text-xs text-slate-500">
-                        Showing {{ categories.from || 0 }} to {{ categories.to || 0 }} of {{ categories.total || 0 }} categories
-                    </span>
-                    <div class="flex items-center gap-1">
+                <div v-if="categories.total > 0" class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 text-xs text-slate-500">
+                        <PerPageSelect v-model="perPage" @change="handleSearch" />
+                        <span>Showing {{ categories.from || 0 }} to {{ categories.to || 0 }} of {{ categories.total || 0 }} categories</span>
+                    </div>
+                    <div v-if="categories.links && categories.links.length > 3" class="flex items-center gap-1">
                         <Link 
                             v-for="(link, i) in categories.links" 
                             :key="i"

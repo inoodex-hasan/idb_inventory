@@ -354,8 +354,6 @@ function submitReject() {
                         class="text-xs rounded-xl border border-slate-200 py-2 px-2.5"
                     />
 
-                    <PerPageSelect v-model="perPage" @change="applyFilters" />
-
                     <button
                         @click="applyFilters"
                         class="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-semibold transition"
@@ -538,6 +536,26 @@ function submitReject() {
                             </tr>
                         </tbody>
                     </table>
+                </div>
+
+                <!-- Pagination -->
+                <div v-if="expenses.total > 0" class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+                    <div class="flex items-center gap-3">
+                        <PerPageSelect v-model="perPage" @change="applyFilters" />
+                        <span>Showing {{ expenses.from || 0 }} to {{ expenses.to || 0 }} of {{ expenses.total }} expenses</span>
+                    </div>
+                    <div v-if="expenses.links && expenses.links.length > 3" class="flex items-center gap-1">
+                        <button
+                            v-for="(link, i) in expenses.links"
+                            :key="i"
+                            type="button"
+                            @click="link.url && router.visit(link.url)"
+                            :disabled="!link.url"
+                            v-html="link.label"
+                            class="px-2.5 py-1 rounded-lg font-semibold transition"
+                            :class="link.active ? 'bg-indigo-600 text-white' : (link.url ? 'text-slate-600 hover:bg-slate-200' : 'text-slate-300 cursor-not-allowed')"
+                        />
+                    </div>
                 </div>
             </div>
         </div>

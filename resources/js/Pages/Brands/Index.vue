@@ -6,6 +6,7 @@ import Modal from '@/Components/Modal.vue';
 import ActionDropdown from '@/Components/ActionDropdown.vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import LoadingSpinner from '@/Components/LoadingSpinner.vue';
+import PerPageSelect from '@/Components/PerPageSelect.vue';
 
 const props = defineProps({
     brands: Object,
@@ -14,6 +15,7 @@ const props = defineProps({
 });
 
 const search = ref(props.filters?.search || '');
+const perPage = ref(String(props.filters?.per_page || '15'));
 const isModalOpen = ref(false);
 const editingBrand = ref(null);
 const deletingBrand = ref(null);
@@ -47,6 +49,7 @@ function removeImage() {
 function handleSearch() {
     router.get(route('brands.index'), {
         search: search.value || undefined,
+        per_page: perPage.value !== '15' ? perPage.value : undefined,
     }, {
         preserveState: true,
         replace: true,
@@ -55,6 +58,7 @@ function handleSearch() {
 
 function clearFilters() {
     search.value = '';
+    perPage.value = '15';
     router.get(route('brands.index'), {}, { preserveState: false, replace: true });
 }
 
@@ -304,11 +308,12 @@ function executeDeleteBrand() {
                 </div>
 
                 <!-- Pagination -->
-                <div v-if="brands.links && brands.links.length > 3" class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-                    <span class="text-xs text-slate-500">
-                        Showing {{ brands.from || 0 }} to {{ brands.to || 0 }} of {{ brands.total || 0 }} brands
-                    </span>
-                    <div class="flex items-center gap-1">
+                <div v-if="brands.total > 0" class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 text-xs text-slate-500">
+                        <PerPageSelect v-model="perPage" @change="handleSearch" />
+                        <span>Showing {{ brands.from || 0 }} to {{ brands.to || 0 }} of {{ brands.total || 0 }} brands</span>
+                    </div>
+                    <div v-if="brands.links && brands.links.length > 3" class="flex items-center gap-1">
                         <Link 
                             v-for="(link, i) in brands.links" 
                             :key="i"

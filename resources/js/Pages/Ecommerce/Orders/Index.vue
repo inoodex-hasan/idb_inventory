@@ -121,8 +121,7 @@ const checkFraud = async (order) => {
                         <span>{{ tab.label }} ({{ counts?.[tab.key || 'all'] ?? 0 }})</span>
                     </button>
                 </div>
-                <form @submit.prevent="applyFilters(activeStatus)" class="flex flex-wrap items-center gap-2">
-                    <PerPageSelect v-model="perPage" @change="applyFilters(activeStatus)" />
+                <form @submit.prevent="applyFilters(activeStatus)" class="flex gap-2">
                     <input v-model="search" type="text" placeholder="Search order # / tracking / customer..." class="rounded-xl border-slate-300 text-xs sm:text-sm" />
                     <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Search</button>
                 </form>
@@ -256,6 +255,26 @@ const checkFraud = async (order) => {
                         </tr>
                     </tbody>
                 </table>
+            </div>
+
+            <!-- Pagination -->
+            <div v-if="orders.total > 0" class="px-4 py-3 bg-white border border-slate-200/80 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+                <div class="flex items-center gap-3">
+                    <PerPageSelect v-model="perPage" @change="applyFilters(activeStatus)" />
+                    <span>Showing {{ orders.from || 0 }} to {{ orders.to || 0 }} of {{ orders.total }} orders</span>
+                </div>
+                <div v-if="orders.links && orders.links.length > 3" class="flex items-center gap-1">
+                    <button
+                        v-for="(link, i) in orders.links"
+                        :key="i"
+                        type="button"
+                        @click="link.url && router.visit(link.url)"
+                        :disabled="!link.url"
+                        v-html="link.label"
+                        class="px-2.5 py-1 rounded-lg font-semibold transition"
+                        :class="link.active ? 'bg-indigo-600 text-white' : (link.url ? 'text-slate-600 hover:bg-slate-200' : 'text-slate-300 cursor-not-allowed')"
+                    />
+                </div>
             </div>
         </div>
     </AppLayout>

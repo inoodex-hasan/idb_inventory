@@ -258,8 +258,6 @@ function submitClaim() {
                         <option v-for="w in warehouses" :key="w.id" :value="w.id">{{ w.name }}</option>
                     </select>
 
-                    <PerPageSelect v-model="perPage" @change="applyFilter" />
-
                     <button
                         @click="resetFilter"
                         class="px-3 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
@@ -427,9 +425,12 @@ function submitClaim() {
                 </div>
 
                 <!-- Pagination -->
-                <div v-if="serials.links && serials.links.length > 3" class="p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                    <div>Showing {{ serials.from || 0 }} to {{ serials.to || 0 }} of {{ serials.total }} serials</div>
-                    <div class="flex items-center gap-1">
+                <div v-if="serials.total > 0" class="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+                    <div class="flex items-center gap-3">
+                        <PerPageSelect v-model="perPage" @change="applyFilter" />
+                        <span>Showing {{ serials.from || 0 }} to {{ serials.to || 0 }} of {{ serials.total }} serials</span>
+                    </div>
+                    <div v-if="serials.links && serials.links.length > 3" class="flex items-center gap-1">
                         <button
                             v-for="(link, idx) in serials.links"
                             :key="idx"

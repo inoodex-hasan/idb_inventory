@@ -289,8 +289,6 @@ function submitPayment() {
                         <option v-for="c in customers" :key="c.id" :value="c.id">{{ c.name }}</option>
                     </select>
 
-                    <PerPageSelect v-model="perPage" @change="applyFilter" />
-
                     <button
                         @click="resetFilter"
                         class="px-3 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition text-center"
@@ -468,9 +466,12 @@ function submitPayment() {
                 </div>
 
                 <!-- Pagination -->
-                <div v-if="orders.links && orders.links.length > 3" class="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-                    <div>Showing {{ orders.from || 0 }} to {{ orders.to || 0 }} of {{ orders.total }} orders</div>
-                    <div class="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                <div v-if="orders.total > 0" class="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+                    <div class="flex items-center gap-3">
+                        <PerPageSelect v-model="perPage" @change="applyFilter" />
+                        <span>Showing {{ orders.from || 0 }} to {{ orders.to || 0 }} of {{ orders.total }} orders</span>
+                    </div>
+                    <div v-if="orders.links && orders.links.length > 3" class="flex items-center gap-1 overflow-x-auto no-scrollbar">
                         <Link
                             v-for="(link, idx) in orders.links"
                             :key="idx"

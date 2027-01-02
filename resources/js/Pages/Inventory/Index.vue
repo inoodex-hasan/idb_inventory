@@ -471,8 +471,6 @@ const productOptions = computed(() => {
                         </button>
                     </div>
 
-                    <PerPageSelect v-model="perPage" @change="handleFilter" />
-
                     <select
                         v-model="warehouseFilter"
                         @change="handleFilter"
@@ -620,11 +618,12 @@ const productOptions = computed(() => {
                 </div>
 
                 <!-- Stock Pagination -->
-                <div v-if="stockItems.links && stockItems.links.length > 3" class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-                    <span class="text-xs text-slate-500">
-                        Showing {{ stockItems.from }} to {{ stockItems.to }} of {{ stockItems.total }} products
-                    </span>
-                    <div class="flex items-center gap-1">
+                <div v-if="stockItems.total > 0" class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 text-xs text-slate-500">
+                        <PerPageSelect v-model="perPage" @change="handleFilter" />
+                        <span>Showing {{ stockItems.from || 0 }} to {{ stockItems.to || 0 }} of {{ stockItems.total }} products</span>
+                    </div>
+                    <div v-if="stockItems.links && stockItems.links.length > 3" class="flex items-center gap-1">
                         <Link
                             v-for="(link, i) in stockItems.links"
                             :key="i"

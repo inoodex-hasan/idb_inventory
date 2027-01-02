@@ -462,8 +462,6 @@ function submitReceive() {
                         <option v-for="s in suppliers" :key="s.id" :value="s.id">{{ s.name }}</option>
                     </select>
 
-                    <PerPageSelect v-model="perPage" @change="applyFilters" />
-
                     <button 
                         v-if="search || status || approvalStatus || supplierId" 
                         @click="resetFilters" 
@@ -718,11 +716,12 @@ function submitReceive() {
                 </div>
 
                 <!-- Pagination -->
-                <div v-if="orders.links && orders.links.length > 3" class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-                    <span class="text-xs text-slate-500">
-                        Showing {{ orders.from }} to {{ orders.to }} of {{ orders.total }} orders
-                    </span>
-                    <div class="flex items-center gap-1">
+                <div v-if="orders.total > 0" class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 text-xs text-slate-500">
+                        <PerPageSelect v-model="perPage" @change="applyFilters" />
+                        <span>Showing {{ orders.from || 0 }} to {{ orders.to || 0 }} of {{ orders.total }} orders</span>
+                    </div>
+                    <div v-if="orders.links && orders.links.length > 3" class="flex items-center gap-1">
                         <Link 
                             v-for="(link, i) in orders.links" 
                             :key="i"

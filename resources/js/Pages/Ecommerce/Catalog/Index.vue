@@ -91,8 +91,7 @@ const saveStorefrontDetails = () => {
                         {{ label }}
                     </button>
                 </div>
-                <form @submit.prevent="applyFilters(filter)" class="flex flex-wrap items-center gap-2">
-                    <PerPageSelect v-model="perPage" @change="applyFilters(filter)" />
+                <form @submit.prevent="applyFilters(filter)" class="flex gap-2">
                     <input v-model="search" type="text" placeholder="Search product / SKU..." class="rounded-xl border-slate-300 text-xs sm:text-sm" />
                     <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Search</button>
                 </form>
@@ -143,6 +142,24 @@ const saveStorefrontDetails = () => {
                         </tr>
                     </tbody>
                 </table>
+            </div>
+
+            <!-- Pagination -->
+            <div v-if="products.total > 0" class="px-4 py-3 bg-white border border-slate-200/80 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+                <div class="flex items-center gap-3">
+                    <PerPageSelect v-model="perPage" @change="applyFilters(filter)" />
+                    <span>Showing {{ products.from || 0 }} to {{ products.to || 0 }} of {{ products.total }} products</span>
+                </div>
+                <div v-if="products.links && products.links.length > 3" class="flex items-center gap-1">
+                    <Link
+                        v-for="(link, i) in products.links"
+                        :key="i"
+                        :href="link.url || '#'"
+                        v-html="link.label"
+                        class="px-2.5 py-1 rounded-lg font-semibold transition"
+                        :class="link.active ? 'bg-indigo-600 text-white' : (link.url ? 'text-slate-600 hover:bg-slate-200' : 'text-slate-300 cursor-not-allowed')"
+                    />
+                </div>
             </div>
         </div>
 
