@@ -8,6 +8,7 @@ import StatusBadge from '@/Components/StatusBadge.vue';
 import CurrencyDisplay from '@/Components/CurrencyDisplay.vue';
 import ActionDropdown from '@/Components/ActionDropdown.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
+import PerPageSelect from '@/Components/PerPageSelect.vue';
 import BarcodeCameraModal from '@/Components/BarcodeCameraModal.vue';
 import SerialInputManager from '@/Components/SerialInputManager.vue';
 import { useBarcodeScanner } from '@/Composables/useBarcodeScanner';
@@ -47,6 +48,7 @@ const search = ref(props.filters?.search || '');
 const status = ref(props.filters?.status || '');
 const approvalStatus = ref(props.filters?.approval_status || '');
 const supplierId = ref(props.filters?.supplier_id || '');
+const perPage = ref(String(props.filters?.per_page || '15'));
 
 // Details Modal State
 const isDetailsModalOpen = ref(false);
@@ -159,6 +161,7 @@ function applyFilters() {
     if (status.value) params.status = status.value;
     if (approvalStatus.value) params.approval_status = approvalStatus.value;
     if (supplierId.value) params.supplier_id = supplierId.value;
+    if (perPage.value && perPage.value !== '15') params.per_page = perPage.value;
     router.get(route('purchases.index'), params, {
         preserveState: true,
         replace: true,
@@ -171,6 +174,7 @@ function resetFilters() {
     status.value = '';
     approvalStatus.value = '';
     supplierId.value = '';
+    perPage.value = '15';
     router.get(route('purchases.index'), {}, { preserveState: false, replace: true });
 }
 
@@ -457,6 +461,8 @@ function submitReceive() {
                         <option value="">All Vendors</option>
                         <option v-for="s in suppliers" :key="s.id" :value="s.id">{{ s.name }}</option>
                     </select>
+
+                    <PerPageSelect v-model="perPage" @change="applyFilters" />
 
                     <button 
                         v-if="search || status || approvalStatus || supplierId" 

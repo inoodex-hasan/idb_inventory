@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exports\OnlineCustomersExport;
 use App\Http\Controllers\Concerns\AuthorizesEcommerce;
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Models\Customer;
 use App\Models\SalesOrder;
 use Illuminate\Http\Request;
@@ -16,6 +17,7 @@ use Mccarlosen\LaravelMpdf\Facades\LaravelMpdf as PDF;
 class EcommerceCustomerController extends Controller
 {
     use AuthorizesEcommerce;
+    use ResolvesPerPage;
 
     private function buildQuery(int $teamId, string $search, string $sort)
     {
@@ -74,9 +76,7 @@ class EcommerceCustomerController extends Controller
         $search = trim((string) $request->input('search', ''));
         $sort = $request->input('sort', 'orders');
 
-        $customers = $this->buildQuery($teamId, $search, $sort)
-            ->paginate(20)
-            ->withQueryString();
+        $customers = $this->paginateWithPerPage($this->buildQuery($teamId, $search, $sort), $request, 15);
 
         $summaryRows = SalesOrder::where('team_id', $teamId)
             ->where('channel', 'ecommerce')
@@ -98,6 +98,7 @@ class EcommerceCustomerController extends Controller
             'filters' => [
                 'search' => $search,
                 'sort' => $sort,
+                'per_page' => (string) $this->resolvePerPage($request, 15),
             ],
         ]);
     }

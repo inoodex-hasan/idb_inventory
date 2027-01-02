@@ -7,6 +7,7 @@ import CurrencyDisplay from '@/Components/CurrencyDisplay.vue';
 import Modal from '@/Components/Modal.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
 import BarcodeCameraModal from '@/Components/BarcodeCameraModal.vue';
+import PerPageSelect from '@/Components/PerPageSelect.vue';
 import { useBarcodeScanner } from '@/Composables/useBarcodeScanner';
 import { playScanSuccess, playScanError } from '@/Utils/sound';
 import { formatDate } from '@/Utils/date';
@@ -29,6 +30,7 @@ const currentTab = ref(props.filters?.tab || 'stock');
 const search = ref(props.filters?.search || '');
 const warehouseFilter = ref(props.filters?.warehouse_id || '');
 const categoryFilter = ref(props.filters?.category_id || '');
+const perPage = ref(String(props.filters?.per_page || '15'));
 
 // Modals state
 const isAdjustModalOpen = ref(false);
@@ -81,6 +83,7 @@ function handleFilter() {
         search: search.value || undefined,
         warehouse_id: warehouseFilter.value || undefined,
         category_id: categoryFilter.value || undefined,
+        per_page: perPage.value !== '15' ? perPage.value : undefined,
     }, {
         preserveState: true,
         replace: true,
@@ -98,6 +101,7 @@ function clearFilters() {
     search.value = '';
     warehouseFilter.value = '';
     categoryFilter.value = '';
+    perPage.value = '15';
     router.get(route('inventory.index'), { tab: currentTab.value }, { preserveState: false, replace: true, preserveScroll: true });
 }
 
@@ -466,6 +470,8 @@ const productOptions = computed(() => {
                             </svg>
                         </button>
                     </div>
+
+                    <PerPageSelect v-model="perPage" @change="handleFilter" />
 
                     <select
                         v-model="warehouseFilter"

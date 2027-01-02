@@ -4,6 +4,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import CurrencyDisplay from '@/Components/CurrencyDisplay.vue';
 import ActionDropdown from '@/Components/ActionDropdown.vue';
+import PerPageSelect from '@/Components/PerPageSelect.vue';
 import { formatDate } from '@/Utils/date';
 
 const props = defineProps({
@@ -14,17 +15,20 @@ const props = defineProps({
 
 const search = ref(props.filters?.search || '');
 const sort = ref(props.filters?.sort || 'orders');
+const perPage = ref(String(props.filters?.per_page || '15'));
 
 function applyFilters() {
     const params = {};
     if (search.value) params.search = search.value;
     if (sort.value && sort.value !== 'orders') params.sort = sort.value;
+    if (perPage.value && perPage.value !== '15') params.per_page = perPage.value;
     router.get(route('ecommerce.customers.index'), params, { preserveState: true, replace: true });
 }
 
 function resetFilters() {
     search.value = '';
     sort.value = 'orders';
+    perPage.value = '15';
     router.get(route('ecommerce.customers.index'), {}, { preserveState: false, replace: true });
 }
 
@@ -114,6 +118,8 @@ const exportPdfUrl = computed(() => {
                         <option value="spent">Highest Spent</option>
                         <option value="recent">Most Recent Order</option>
                     </select>
+
+                    <PerPageSelect v-model="perPage" @change="applyFilters" />
 
                     <button
                         v-if="search || sort !== 'orders'"

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductVariant;
@@ -17,6 +18,7 @@ use Inertia\Inertia;
 
 class InventoryController extends Controller
 {
+    use ResolvesPerPage;
     public function index(Request $request)
     {
         $teamId = Auth::user()->current_team_id;
@@ -136,7 +138,7 @@ class InventoryController extends Controller
             });
         }
 
-        $paginatedProducts = $stockQuery->orderBy('name')->paginate(15);
+        $paginatedProducts = $this->paginateWithPerPage($stockQuery->orderBy('name'), $request, 15);
         $productIds = $paginatedProducts->pluck('id')->all();
 
         $incomingMap = empty($productIds) ? collect() : DB::table('purchase_order_items')
@@ -237,6 +239,7 @@ class InventoryController extends Controller
                 'category_id' => $categoryId ?? '',
                 'status' => $status ?? '',
                 'tab' => $activeTab,
+                'per_page' => (string) $this->resolvePerPage($request, 15),
             ],
         ]);
     }

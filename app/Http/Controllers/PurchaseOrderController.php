@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\AuthorizesApprovals;
 use App\Http\Controllers\Concerns\AuthorizesEditWindow;
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Models\FinancialAccount;
 use App\Models\OrderChargeField;
 use App\Models\Product;
@@ -22,6 +23,7 @@ class PurchaseOrderController extends Controller
 {
     use AuthorizesApprovals;
     use AuthorizesEditWindow;
+    use ResolvesPerPage;
 
     public function index(Request $request)
     {
@@ -44,7 +46,7 @@ class PurchaseOrderController extends Controller
             ->when($request->filled('approval_status'), fn ($q) => $q->where('approval_status', $approvalStatus))
             ->when($request->filled('supplier_id'), fn ($q) => $q->where('supplier_id', $supplierId));
 
-        $orders = $query->latest('id')->paginate(15)->withQueryString();
+        $orders = $this->paginateWithPerPage($query->latest('id'), $request, 15);
         $orders->getCollection()->transform(function (PurchaseOrder $order) {
             $order->setAttribute('can_edit', $this->canEditRecord($order, 'purchases'));
             return $order;
@@ -77,6 +79,7 @@ class PurchaseOrderController extends Controller
                 'status' => $status,
                 'approval_status' => $approvalStatus,
                 'supplier_id' => $supplierId,
+                'per_page' => (string) $this->resolvePerPage($request, 15),
             ],
         ]);
     }

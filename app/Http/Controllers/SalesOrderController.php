@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\InvalidStockOperationException;
 use App\Http\Controllers\Concerns\AuthorizesEditWindow;
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Models\Customer;
 use App\Models\FinancialAccount;
 use App\Models\OrderChargeField;
@@ -24,6 +25,7 @@ use Inertia\Inertia;
 class SalesOrderController extends Controller
 {
     use AuthorizesEditWindow;
+    use ResolvesPerPage;
     /**
      * Resolve the active team ID for the current session/user.
      */
@@ -64,7 +66,7 @@ class SalesOrderController extends Controller
             ->when($request->filled('payment_status'), fn ($q) => $q->where('payment_status', $paymentStatus))
             ->when($request->filled('customer_id'), fn ($q) => $q->where('customer_id', $customerId));
 
-        $orders = $query->latest('id')->paginate(15)->withQueryString();
+        $orders = $this->paginateWithPerPage($query->latest('id'), $request, 15);
         $orders->getCollection()->transform(function (SalesOrder $order) {
             $order->setAttribute('can_edit', $this->canEditRecord($order, 'sales'));
             return $order;
@@ -100,6 +102,7 @@ class SalesOrderController extends Controller
                 'status' => $status,
                 'payment_status' => $paymentStatus,
                 'customer_id' => $customerId,
+                'per_page' => (string) $this->resolvePerPage($request, 15),
             ],
         ]);
     }

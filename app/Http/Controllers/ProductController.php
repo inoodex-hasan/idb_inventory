@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\ProductsExport;
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Models\Brand;
 use App\Models\Product;
 use App\Models\ProductCategory;
@@ -22,6 +23,7 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class ProductController extends Controller
 {
+    use ResolvesPerPage;
     public function index(Request $request)
     {
         $teamId = Auth::user()->current_team_id;
@@ -65,7 +67,7 @@ class ProductController extends Controller
                 ->select('products.*');
         }
 
-        $products = $query->latest('products.id')->paginate(15)->withQueryString();
+        $products = $this->paginateWithPerPage($query->latest('products.id'), $request, 15);
 
         $metrics = [
             'total_products' => Product::where('team_id', $teamId)->count(),
@@ -92,6 +94,7 @@ class ProductController extends Controller
                 'brand_id' => $brandId,
                 'stock' => $stockFilter,
                 'published' => $publishFilter,
+                'per_page' => (string) $this->resolvePerPage($request, 15),
             ],
         ]);
     }

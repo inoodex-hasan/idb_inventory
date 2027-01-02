@@ -7,6 +7,7 @@ import SearchableSelect from '@/Components/SearchableSelect.vue';
 import Modal from '@/Components/Modal.vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import ActionDropdown from '@/Components/ActionDropdown.vue';
+import PerPageSelect from '@/Components/PerPageSelect.vue';
 import { formatDate } from '@/Utils/date';
 
 const props = defineProps({
@@ -43,6 +44,7 @@ const categoryId = ref(props.filters.category_id || '');
 const approvalStatus = ref(props.filters.approval_status || '');
 const startDate = ref(props.filters.start_date || '');
 const endDate = ref(props.filters.end_date || '');
+const perPage = ref(String(props.filters?.per_page || '15'));
 
 const isModalOpen = ref(false);
 const editingExpenseId = ref(null);
@@ -186,6 +188,7 @@ function applyFilters() {
     if (approvalStatus.value) params.approval_status = approvalStatus.value;
     if (startDate.value) params.start_date = startDate.value;
     if (endDate.value) params.end_date = endDate.value;
+    if (perPage.value && perPage.value !== '15') params.per_page = perPage.value;
     router.get(route('expenses.index'), params, { preserveState: true, replace: true });
 }
 
@@ -195,6 +198,7 @@ function resetFilters() {
     approvalStatus.value = '';
     startDate.value = '';
     endDate.value = '';
+    perPage.value = '15';
     router.get(route('expenses.index'), {}, { preserveState: false, replace: true });
 }
 
@@ -349,6 +353,8 @@ function submitReject() {
                         type="date"
                         class="text-xs rounded-xl border border-slate-200 py-2 px-2.5"
                     />
+
+                    <PerPageSelect v-model="perPage" @change="applyFilters" />
 
                     <button
                         @click="applyFilters"

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Models\Product;
 use App\Models\ProductSerial;
 use App\Models\ServiceTicket;
@@ -17,6 +18,7 @@ use Inertia\Inertia;
 
 class WarrantyController extends Controller
 {
+    use ResolvesPerPage;
     public function index(Request $request)
     {
         $teamId = Auth::user()->current_team_id;
@@ -54,7 +56,7 @@ class WarrantyController extends Controller
             $query->where('status', 'defective');
         }
 
-        $serials = $query->latest('id')->paginate(15)->withQueryString();
+        $serials = $this->paginateWithPerPage($query->latest('id'), $request, 15);
 
         $warehouses = Warehouse::where('team_id', $teamId)->where('is_active', true)->orderBy('name')->get();
 
@@ -79,6 +81,7 @@ class WarrantyController extends Controller
                 'search' => $search,
                 'status' => $statusFilter,
                 'warehouse_id' => $warehouseFilter,
+                'per_page' => (string) $this->resolvePerPage($request, 15),
             ],
         ]);
     }

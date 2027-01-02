@@ -4,6 +4,7 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import CurrencyDisplay from '@/Components/CurrencyDisplay.vue';
 import Modal from '@/Components/Modal.vue';
+import PerPageSelect from '@/Components/PerPageSelect.vue';
 
 const props = defineProps({
     products: Object,
@@ -12,12 +13,14 @@ const props = defineProps({
 
 const search = ref(props.filters?.search || '');
 const filter = ref(props.filters?.filter || '');
+const perPage = ref(String(props.filters?.per_page || '15'));
 
 const applyFilters = (f = filter.value) => {
     filter.value = f;
     router.get(route('ecommerce.catalog.index'), {
         filter: f || undefined,
         search: search.value || undefined,
+        per_page: perPage.value !== '15' ? perPage.value : undefined,
     }, { preserveState: true, replace: true });
 };
 
@@ -88,7 +91,8 @@ const saveStorefrontDetails = () => {
                         {{ label }}
                     </button>
                 </div>
-                <form @submit.prevent="applyFilters(filter)" class="flex gap-2">
+                <form @submit.prevent="applyFilters(filter)" class="flex flex-wrap items-center gap-2">
+                    <PerPageSelect v-model="perPage" @change="applyFilters(filter)" />
                     <input v-model="search" type="text" placeholder="Search product / SKU..." class="rounded-xl border-slate-300 text-xs sm:text-sm" />
                     <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Search</button>
                 </form>

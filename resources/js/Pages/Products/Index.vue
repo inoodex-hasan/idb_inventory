@@ -9,6 +9,7 @@ import StatusBadge from '@/Components/StatusBadge.vue';
 import ActionDropdown from '@/Components/ActionDropdown.vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import BarcodeCameraModal from '@/Components/BarcodeCameraModal.vue';
+import PerPageSelect from '@/Components/PerPageSelect.vue';
 import { useBarcodeScanner } from '@/Composables/useBarcodeScanner';
 import { playScanSuccess, playScanError } from '@/Utils/sound';
 import { useTableLoading } from '@/Composables/useLoadingState';
@@ -38,6 +39,7 @@ const toggleFeatured = (prod) => {
 };
 const stockFilter = ref(props.filters?.stock || 'all');
 const publishFilter = ref(props.filters?.published || 'all');
+const perPage = ref(String(props.filters?.per_page || '15'));
 const selectedIds = ref([]);
 const isBulkProcessing = ref(false);
 
@@ -146,6 +148,7 @@ function applyFilters() {
     if (brandFilter.value) params.brand_id = brandFilter.value;
     if (stockFilter.value && stockFilter.value !== 'all') params.stock = stockFilter.value;
     if (publishFilter.value && publishFilter.value !== 'all') params.published = publishFilter.value;
+    if (perPage.value && perPage.value !== '15') params.per_page = perPage.value;
     selectedIds.value = [];
     router.get(route('products.index'), params, {
         preserveState: true,
@@ -160,6 +163,7 @@ function resetFilters() {
     brandFilter.value = '';
     stockFilter.value = 'all';
     publishFilter.value = 'all';
+    perPage.value = '15';
     selectedIds.value = [];
     router.get(route('products.index'), {}, { preserveState: false, replace: true });
 }
@@ -542,10 +546,12 @@ function submitImport() {
                     <button 
                         v-if="search || categoryFilter || brandFilter || stockFilter !== 'all' || publishFilter !== 'all'"
                         @click="resetFilters"
-                        class="text-indigo-600 hover:text-indigo-800 font-semibold text-xs ml-auto"
+                        class="text-indigo-600 hover:text-indigo-800 font-semibold text-xs"
                     >
                         Reset Filters
                     </button>
+
+                    <PerPageSelect v-model="perPage" @change="applyFilters" class="ml-auto" />
                 </div>
             </div>
 

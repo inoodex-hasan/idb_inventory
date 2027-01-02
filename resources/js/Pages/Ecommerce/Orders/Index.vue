@@ -6,6 +6,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import ActionDropdown from '@/Components/ActionDropdown.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import CurrencyDisplay from '@/Components/CurrencyDisplay.vue';
+import PerPageSelect from '@/Components/PerPageSelect.vue';
 
 const props = defineProps({
     orders: Object,
@@ -15,6 +16,7 @@ const props = defineProps({
 
 const search = ref(props.filters?.search || '');
 const activeStatus = ref(props.filters?.status || '');
+const perPage = ref(String(props.filters?.per_page || '15'));
 
 const statusTabs = [
     { key: '', label: 'All', icon: LayoutList },
@@ -30,6 +32,7 @@ const applyFilters = (status = activeStatus.value) => {
     router.get(route('ecommerce.orders.index'), {
         status: status || undefined,
         search: search.value || undefined,
+        per_page: perPage.value !== '15' ? perPage.value : undefined,
     }, { preserveState: true, replace: true });
 };
 
@@ -118,7 +121,8 @@ const checkFraud = async (order) => {
                         <span>{{ tab.label }} ({{ counts?.[tab.key || 'all'] ?? 0 }})</span>
                     </button>
                 </div>
-                <form @submit.prevent="applyFilters(activeStatus)" class="flex gap-2">
+                <form @submit.prevent="applyFilters(activeStatus)" class="flex flex-wrap items-center gap-2">
+                    <PerPageSelect v-model="perPage" @change="applyFilters(activeStatus)" />
                     <input v-model="search" type="text" placeholder="Search order # / tracking / customer..." class="rounded-xl border-slate-300 text-xs sm:text-sm" />
                     <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Search</button>
                 </form>

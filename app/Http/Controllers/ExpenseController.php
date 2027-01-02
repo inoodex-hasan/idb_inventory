@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\AuthorizesApprovals;
 use App\Http\Controllers\Concerns\AuthorizesEditWindow;
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Models\Employee;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
@@ -20,6 +21,7 @@ class ExpenseController extends Controller
 {
     use AuthorizesApprovals;
     use AuthorizesEditWindow;
+    use ResolvesPerPage;
 
     protected function resolveTeamId(): int
     {
@@ -62,7 +64,7 @@ class ExpenseController extends Controller
             ->when($request->filled('start_date'), fn ($q) => $q->whereDate('expense_date', '>=', $startDate))
             ->when($request->filled('end_date'), fn ($q) => $q->whereDate('expense_date', '<=', $endDate));
 
-        $expenses = $query->latest('expense_date')->latest('id')->paginate(15)->withQueryString();
+        $expenses = $this->paginateWithPerPage($query->latest('expense_date')->latest('id'), $request, 15);
         $expenses->getCollection()->transform(function (Expense $exp) {
             $exp->setAttribute('can_edit', $this->canEditRecord($exp, 'expenses'));
             return $exp;
@@ -118,6 +120,7 @@ class ExpenseController extends Controller
                 'approval_status' => $approvalStatus,
                 'start_date' => $startDate,
                 'end_date' => $endDate,
+                'per_page' => (string) $this->resolvePerPage($request, 15),
             ],
         ]);
     }

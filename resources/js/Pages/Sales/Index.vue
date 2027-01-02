@@ -8,6 +8,7 @@ import Modal from '@/Components/Modal.vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import ActionDropdown from '@/Components/ActionDropdown.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
+import PerPageSelect from '@/Components/PerPageSelect.vue';
 import { formatDate } from '@/Utils/date';
 import { useTableLoading } from '@/Composables/useLoadingState';
 import TableSkeleton from '@/Components/Skeletons/TableSkeleton.vue';
@@ -41,6 +42,7 @@ const search = ref(props.filters.search || '');
 const status = ref(props.filters.status || '');
 const paymentStatus = ref(props.filters.payment_status || '');
 const customerId = ref(props.filters.customer_id || '');
+const perPage = ref(String(props.filters?.per_page || '15'));
 
 const isPaymentModalOpen = ref(false);
 const selectedOrder = ref(null);
@@ -59,6 +61,7 @@ function applyFilter() {
     if (status.value) params.status = status.value;
     if (paymentStatus.value) params.payment_status = paymentStatus.value;
     if (customerId.value) params.customer_id = customerId.value;
+    if (perPage.value && perPage.value !== '15') params.per_page = perPage.value;
     router.get(route('sales.index'), params, { preserveState: true, replace: true, ...tableLoadingCallbacks });
 }
 
@@ -67,6 +70,7 @@ function resetFilter() {
     status.value = '';
     paymentStatus.value = '';
     customerId.value = '';
+    perPage.value = '15';
     router.get(route('sales.index'), {}, { preserveState: false, replace: true });
 }
 
@@ -284,6 +288,8 @@ function submitPayment() {
                         <option value="">All Customers</option>
                         <option v-for="c in customers" :key="c.id" :value="c.id">{{ c.name }}</option>
                     </select>
+
+                    <PerPageSelect v-model="perPage" @change="applyFilter" />
 
                     <button
                         @click="resetFilter"

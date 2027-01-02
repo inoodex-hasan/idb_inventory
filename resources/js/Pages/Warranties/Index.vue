@@ -6,6 +6,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import Modal from '@/Components/Modal.vue';
 import ActionDropdown from '@/Components/ActionDropdown.vue';
+import PerPageSelect from '@/Components/PerPageSelect.vue';
 import { formatDate, formatRelative, daysRemaining } from '@/Utils/date';
 
 const props = defineProps({
@@ -20,6 +21,7 @@ const props = defineProps({
 const search = ref(props.filters.search || '');
 const status = ref(props.filters.status || 'all');
 const warehouseId = ref(props.filters.warehouse_id || '');
+const perPage = ref(String(props.filters?.per_page || '15'));
 
 const expandedProductIds = ref(new Set());
 
@@ -110,6 +112,7 @@ function applyFilter() {
     if (search.value) params.search = search.value;
     if (status.value && status.value !== 'all') params.status = status.value;
     if (warehouseId.value) params.warehouse_id = warehouseId.value;
+    if (perPage.value && perPage.value !== '15') params.per_page = perPage.value;
     router.get(route('warranties.index'), params, { preserveState: true, replace: true });
 }
 
@@ -117,6 +120,7 @@ function resetFilter() {
     search.value = '';
     status.value = 'all';
     warehouseId.value = '';
+    perPage.value = '15';
     router.get(route('warranties.index'), {}, { preserveState: false, replace: true });
 }
 
@@ -253,6 +257,8 @@ function submitClaim() {
                         <option value="">All Warehouses</option>
                         <option v-for="w in warehouses" :key="w.id" :value="w.id">{{ w.name }}</option>
                     </select>
+
+                    <PerPageSelect v-model="perPage" @change="applyFilter" />
 
                     <button
                         @click="resetFilter"

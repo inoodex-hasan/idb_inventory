@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\AuthorizesEcommerce;
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -12,6 +13,7 @@ use Inertia\Inertia;
 class EcommerceCatalogController extends Controller
 {
     use AuthorizesEcommerce;
+    use ResolvesPerPage;
 
     public function index(Request $request)
     {
@@ -40,13 +42,14 @@ class EcommerceCatalogController extends Controller
             $query->where('featured', true);
         }
 
-        $products = $query->paginate(20)->withQueryString();
+        $products = $this->paginateWithPerPage($query, $request, 15);
 
         return Inertia::render('Ecommerce/Catalog/Index', [
             'products' => $products,
             'filters' => [
                 'search' => $search,
                 'filter' => $filter,
+                'per_page' => (string) $this->resolvePerPage($request, 15),
             ],
         ]);
     }

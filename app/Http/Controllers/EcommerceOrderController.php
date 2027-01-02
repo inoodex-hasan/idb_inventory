@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\AuthorizesEcommerce;
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Models\SalesOrder;
 use App\Services\CourierService;
 use App\Services\FraudCheckService;
@@ -15,6 +16,7 @@ use Inertia\Inertia;
 class EcommerceOrderController extends Controller
 {
     use AuthorizesEcommerce;
+    use ResolvesPerPage;
 
     public function index(Request $request)
     {
@@ -41,7 +43,7 @@ class EcommerceOrderController extends Controller
             });
         }
 
-        $orders = $query->paginate(20)->withQueryString();
+        $orders = $this->paginateWithPerPage($query, $request, 15);
 
         $customerIds = $orders->getCollection()->pluck('customer_id')->filter()->unique()->values();
         $ratioMap = [];
@@ -91,6 +93,7 @@ class EcommerceOrderController extends Controller
             'filters' => [
                 'status' => $status,
                 'search' => $search,
+                'per_page' => (string) $this->resolvePerPage($request, 15),
             ],
         ]);
     }
