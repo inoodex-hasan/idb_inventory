@@ -290,6 +290,7 @@ Route::middleware([
 
     Route::get('/ecommerce/customers', [EcommerceCustomerController::class, 'index'])->name('ecommerce.customers.index');
     Route::get('/ecommerce/customers/export', [EcommerceCustomerController::class, 'export'])->name('ecommerce.customers.export');
+    Route::get('/ecommerce/customers/export-pdf', [EcommerceCustomerController::class, 'exportPdf'])->name('ecommerce.customers.export-pdf');
 
     Route::get('/ecommerce/catalog', [EcommerceCatalogController::class, 'index'])->name('ecommerce.catalog.index');
     Route::post('/ecommerce/catalog/{product}/toggle-publish', [EcommerceCatalogController::class, 'togglePublish'])->name('ecommerce.catalog.toggle-publish');

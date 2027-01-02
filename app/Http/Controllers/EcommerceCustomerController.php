@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Maatwebsite\Excel\Facades\Excel;
+use Mccarlosen\LaravelMpdf\Facades\LaravelMpdf as PDF;
 
 class EcommerceCustomerController extends Controller
 {
@@ -112,5 +113,42 @@ class EcommerceCustomerController extends Controller
         $filename = 'online-customers-' . now()->format('Y-m-d') . '.xlsx';
 
         return Excel::download(new OnlineCustomersExport($rows), $filename);
+    }
+
+    public function exportPdf(Request $request)
+    {
+        $this->authorizeEcommerce('manage-orders');
+        $user = Auth::user();
+        $team = $user->currentTeam;
+        $teamId = $user->current_team_id;
+        $search = trim((string) $request->input('search', ''));
+        $sort = $request->input('sort', 'orders');
+
+        $rows = $this->buildQuery($teamId, $search, $sort)->get();
+        $filename = 'online-customers-' . now()->format('Y-m-d') . '.pdf';
+
+        $marginTop = $team?->report_bg_path ? ($team->report_margin_top ?? 42) : 12;
+        $marginBottom = $team?->report_bg_path ? ($team->report_margin_bottom ?? 25) : 12;
+
+        $pdf = PDF::loadView('pdf.online-customers', [
+            'customers' => $rows,
+            'team' => $team,
+            'storeName' => $team?->name ?? config('app.name'),
+            'currencySymbol' => $team?->currency_symbol ?? '৳',
+            'search' => $search,
+            'sort' => $sort,
+        ], [], [
+            'title' => 'Online-Customers-Report',
+            'format' => 'A4',
+            'margin_top' => $marginTop,
+            'margin_bottom' => $marginBottom,
+            'margin_left' => 12,
+            'margin_right' => 12,
+        ]);
+
+        return response($pdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+        ]);
     }
 }

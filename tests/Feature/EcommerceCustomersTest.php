@@ -108,5 +108,12 @@ class EcommerceCustomersTest extends TestCase
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             (string) $export->headers->get('Content-Type')
         );
+
+        $pdf = $this->actingAs($owner)->get(route('ecommerce.customers.export-pdf'));
+        $pdf->assertOk();
+        $this->assertStringContainsString(
+            'application/pdf',
+            (string) $pdf->headers->get('Content-Type')
+        );
     }
 }
